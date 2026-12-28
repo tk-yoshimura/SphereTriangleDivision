@@ -10,7 +10,7 @@ internal static class LatticeGrid {
             }
         }
 
-        return keys.ToArray();
+        return [.. keys];
     }
 
     public static TriangleKey[] BuildTriangleKeys(int n) {
@@ -31,6 +31,6 @@ internal static class LatticeGrid {
             }
         }
 
-        return triangles.ToArray();
+        return [.. triangles];
     }
 }

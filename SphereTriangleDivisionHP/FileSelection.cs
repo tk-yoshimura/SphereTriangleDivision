@@ -12,7 +12,7 @@ internal static class FileSelection {
         var files = Directory.EnumerateFiles(directory, "*.json")
             .Select(path => (N: ExtractN(Path.GetFileNameWithoutExtension(path)), Path: path))
             .Where(entry => entry.N > 0).ToLookup(entry => entry.N, entry => entry.Path);
-        int[] numbers = config.TargetNs.Length > 0 ? config.TargetNs : files.Select(g => g.Key).Order().ToArray();
+        int[] numbers = config.TargetNs.Length > 0 ? config.TargetNs : [.. files.Select(g => g.Key).Order()];
 
         if (numbers.Length == 0) {
             throw new ArgumentException($"No division result files found in {directory}. Supply subdivision counts with --n.");
@@ -22,7 +22,7 @@ internal static class FileSelection {
             if (config.InputDir is null) {
                 return (n, (string?)null);
             }
-            string[] matches = files[n].ToArray();
+            string[] matches = [.. files[n]];
             return matches.Length switch {
                 1 => (n, (string?)matches[0]),
                 0 => throw new ArgumentException($"No input file for N={n} in {directory}."),

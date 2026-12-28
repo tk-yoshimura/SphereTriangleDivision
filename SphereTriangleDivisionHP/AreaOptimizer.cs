@@ -315,7 +315,7 @@ internal static class AreaOptimizer {
         }
 
         // Eliminate the single centering variable of the bordered system.
-        ddouble[] x = BandedCholesky.Solve(factor, lin.UncenteredGradient.Select(g => -g).ToArray());
+        ddouble[] x = BandedCholesky.Solve(factor, [.. lin.UncenteredGradient.Select(g => -g)]);
         ddouble[] y = BandedCholesky.Solve(factor, lin.Centering);
         ddouble schur = m - Dot(lin.Centering, y);
 

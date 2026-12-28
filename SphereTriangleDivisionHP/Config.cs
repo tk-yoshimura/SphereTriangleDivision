@@ -72,7 +72,7 @@ internal sealed record Config(string? InputDir, string OutputDir, string Referen
             throw new ArgumentException("Select either saved coordinates with --input-dir or generated coordinates with --initial.");
         }
 
-        return new Config(inputDir, outputDir, Path.Combine(root, "results"), targetNs.ToArray(),
+        return new Config(inputDir, outputDir, Path.Combine(root, "results"), [.. targetNs],
             initial, iterations, damping, gradientTolerance, verboseEvery);
     }
 

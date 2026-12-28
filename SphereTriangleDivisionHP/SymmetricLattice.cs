@@ -36,7 +36,7 @@ internal sealed class SymmetricLattice {
         N = n;
         Keys = LatticeGrid.BuildPointKeys(n);
         TriangleKeys = LatticeGrid.BuildTriangleKeys(n);
-        int[][] indices = Keys.Select(key => new[] { key.I, key.J, n - key.I - key.J }).ToArray();
+        int[][] indices = [.. Keys.Select(key => new[] { key.I, key.J, n - key.I - key.J })];
         int Id(int i, int j) => i * (n + 1) - i * (i - 1) / 2 + j;
         int KeyId(LatticeKey key) => Id(key.I, key.J);
 
@@ -48,8 +48,8 @@ internal sealed class SymmetricLattice {
             int[] q = indices[v];
 
             if (q[0] <= q[1] && q[1] <= q[2]) {
-                int[][] groups = Enumerable.Range(0, 3).Where(a => q[a] > 0)
-                    .GroupBy(a => q[a]).Select(group => group.ToArray()).ToArray();
+                int[][] groups = [.. Enumerable.Range(0, 3).Where(a => q[a] > 0)
+                    .GroupBy(a => q[a]).Select(group => group.ToArray())];
 
                 slots.Add(v, representatives.Count);
                 representatives.Add(new Representative(Keys[v], groups, columns));
@@ -57,11 +57,11 @@ internal sealed class SymmetricLattice {
             }
         }
 
-        Representatives = representatives.ToArray();
+        Representatives = [.. representatives];
         Dimension = columns;
 
-        Vertices = indices.Select(q => {
-            int[] order = Enumerable.Range(0, 3).OrderBy(a => q[a]).ToArray();
+        Vertices = [.. indices.Select(q => {
+            int[] order = [.. Enumerable.Range(0, 3).OrderBy(a => q[a])];
             int[] inverse = new int[3];
 
             for (int a = 0; a < 3; a++) {
@@ -69,18 +69,18 @@ internal sealed class SymmetricLattice {
             }
 
             return new Vertex(slots[Id(q[order[0]], q[order[1]])], inverse);
-        }).ToArray();
+        })];
 
-        faces = TriangleKeys.Select(f => new Face(KeyId(f.A), KeyId(f.B), KeyId(f.C))).ToArray();
+        faces = [.. TriangleKeys.Select(f => new Face(KeyId(f.A), KeyId(f.B), KeyId(f.C)))];
 
         Dictionary<(int, int, int), int> faceIds = faces.Select((f, i) => (f.Key, i))
             .ToDictionary(entry => entry.Key, entry => entry.i);
 
         int[] weights = new int[faces.Length];
-        int[] canonicalFaces = Enumerable.Range(0, faces.Length).ToArray();
+        int[] canonicalFaces = [.. Enumerable.Range(0, faces.Length)];
 
         foreach (int[] axes in LatticeSymmetry.Permutations) {
-            int[] map = indices.Select(q => Id(q[axes[0]], q[axes[1]])).ToArray();
+            int[] map = [.. indices.Select(q => Id(q[axes[0]], q[axes[1]]))];
 
             for (int i = 0; i < faces.Length; i++) {
                 Face f = faces[i];
@@ -94,13 +94,12 @@ internal sealed class SymmetricLattice {
             weights[i]++;
         }
 
-        FaceOrbits = faces.Select((f, i) => new FaceOrbit(f, weights[i], ddouble.Sqrt(weights[i])))
-            .Where(orbit => orbit.Weight > 0).ToArray();
+        FaceOrbits = [.. faces.Select((f, i) => new FaceOrbit(f, weights[i], ddouble.Sqrt(weights[i]))).Where(orbit => orbit.Weight > 0)];
 
         foreach (FaceOrbit orbit in FaceOrbits) {
             Face f = orbit.Face;
-            Representative[] active = new[] { f.A, f.B, f.C }
-                .Select(v => Representatives[Vertices[v].Slot]).Where(r => r.Dimension > 0).ToArray();
+            Representative[] active = [.. new[] { f.A, f.B, f.C }
+                .Select(v => Representatives[Vertices[v].Slot]).Where(r => r.Dimension > 0)];
 
             if (active.Length > 0) {
                 Bandwidth = Math.Max(Bandwidth, active.Max(r => r.Column + r.Dimension - 1) - active.Min(r => r.Column));
@@ -115,20 +114,19 @@ internal sealed class SymmetricLattice {
             AddEdge(f.C, f.A);
         }
 
-        edges = uniqueEdges.ToArray();
+        edges = [.. uniqueEdges];
         void AddEdge(int a, int b) => uniqueEdges.Add((Math.Min(a, b), Math.Max(a, b)));
 
-        boundaries = Enumerable.Range(0, 3).Select(axis => {
-            int[] other = Enumerable.Range(0, 3).Where(a => a != axis).ToArray();
-            int[] sequence = Enumerable.Range(0, Keys.Length).Where(v => indices[v][axis] == 0)
-                .OrderBy(v => indices[v][other[1]]).ToArray();
+        boundaries = [.. Enumerable.Range(0, 3).Select(axis => {
+            int[] other = [.. Enumerable.Range(0, 3).Where(a => a != axis)];
+            int[] sequence = [.. Enumerable.Range(0, Keys.Length).Where(v => indices[v][axis] == 0).OrderBy(v => indices[v][other[1]])];
 
             return (other[0], other[1], sequence);
-        }).ToArray();
+        })];
     }
 
     public Vector3D[] Initialize(string kind, Vector3D[,]? input) {
-        return Representatives.Select(r => {
+        return [.. Representatives.Select(r => {
             (int i, int j) = r.Key;
             int k = N - i - j;
 
@@ -158,7 +156,7 @@ internal sealed class SymmetricLattice {
                 }
             }
             return SphericalGeometry.Normalize(ToVector(projected));
-        }).ToArray();
+        })];
     }
 
     private Vector3D InitialPoint(int i, int j, int k, string kind) {
@@ -188,7 +186,7 @@ internal sealed class SymmetricLattice {
     }
 
     public Vector3D[] Expand(Vector3D[] representatives) =>
-        Vertices.Select(v => LatticeSymmetry.Permute(representatives[v.Slot], v.Axes)).ToArray();
+        [.. Vertices.Select(v => LatticeSymmetry.Permute(representatives[v.Slot], v.Axes))];
 
     public Vector3D[,] ToGrid(Vector3D[] points) {
         Vector3D[,] grid = GridArrayUtil.CreateZeroFilled(N + 1, N + 1);

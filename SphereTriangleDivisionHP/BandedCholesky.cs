@@ -47,6 +47,7 @@ internal static class BandedCholesky {
 
             solution[i] /= factor[i, 0];
         }
+
         for (int i = solution.Length - 1; i >= 0; i--) {
             for (int j = i + 1; j <= Math.Min(i + bandwidth, solution.Length - 1); j++) {
                 solution[i] -= factor[j, j - i] * solution[j];

@@ -125,7 +125,7 @@ internal sealed class SymmetricLattice {
         })];
     }
 
-    public Vector3D[] Initialize(string kind, Vector3D[,]? input) {
+    public Vector3D[] Initialize(Vector3D[,]? input) {
         return [.. Representatives.Select(r => {
             (int i, int j) = r.Key;
             int k = N - i - j;
@@ -146,7 +146,7 @@ internal sealed class SymmetricLattice {
                 return ToVector(fixedCoordinates);
             }
 
-            Vector3D raw = input is null ? InitialPoint(i, j, k, kind) : input[i, j];
+            Vector3D raw = input is null ? InitialPoint(i, j, k) : input[i, j];
             ddouble[] projected = new ddouble[3];
 
             foreach (int[] axes in r.Groups) {
@@ -159,20 +159,12 @@ internal sealed class SymmetricLattice {
         })];
     }
 
-    private Vector3D InitialPoint(int i, int j, int k, string kind) {
-        if (kind == "sine") {
-            ddouble step = ddouble.Pi / (2d * N);
-            return new Vector3D(ddouble.Sin(step * i), ddouble.Sin(step * j), ddouble.Sin(step * k));
-        }
+    private Vector3D InitialPoint(int i, int j, int k) {
+        Vector3D a = PolarChart(i, j, k);
+        Vector3D b = PolarChart(j, k, i);
+        Vector3D c = PolarChart(k, i, j);
 
-        if (kind == "polar") {
-            Vector3D a = PolarChart(i, j, k);
-            Vector3D b = PolarChart(j, k, i);
-            Vector3D c = PolarChart(k, i, j);
-            return new Vector3D(a.X + b.Z + c.Y, a.Y + b.X + c.Z, a.Z + b.Y + c.X);
-        }
-
-        return new Vector3D(i, j, k);
+        return new Vector3D(a.X + b.Z + c.Y, a.Y + b.X + c.Z, a.Z + b.Y + c.X);
     }
 
     private Vector3D PolarChart(int i, int j, int k) {

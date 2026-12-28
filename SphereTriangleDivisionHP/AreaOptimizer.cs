@@ -21,28 +21,19 @@ internal static class AreaOptimizer {
         ddouble[] UncenteredGradient, ddouble[] Centering, ddouble ResidualSum, ddouble[] Gradient, ddouble Scale);
 
     public static OptimizationResult Optimize(SymmetricLattice lattice, Vector3D[,]? input, Config config) {
-        string[] kinds = input is not null ? ["saved"] : config.Initial == "auto"
-            ? ["polar", "sine", "radial"] : [config.Initial];
-
-        string initialization = "";
         Vector3D[] reps = [], points = [];
         Evaluation? evaluation = null;
         ddouble detFloor = 0;
 
-        foreach (string kind in kinds) {
-            Vector3D[] candidateReps = lattice.Initialize(kind, input);
-            Vector3D[] candidate = lattice.Expand(candidateReps);
+        Vector3D[] candidateReps = lattice.Initialize(input);
+        Vector3D[] candidate = lattice.Expand(candidateReps);
 
-            if (!lattice.IsFeasible(candidate, 0, out ddouble minDet)) {
-                continue;
-            }
+        lattice.IsFeasible(candidate, 0, out ddouble minDet);
 
-            Evaluation tested = Evaluate(lattice, candidate);
+        Evaluation tested = Evaluate(lattice, candidate);
 
-            if (evaluation is null || tested.Variance < evaluation.Variance) {
-                initialization = kind;
-                (reps, points, evaluation, detFloor) = (candidateReps, candidate, tested, minDet * det_floor_fraction);
-            }
+        if (evaluation is null || tested.Variance < evaluation.Variance) {
+            (reps, points, evaluation, detFloor) = (candidateReps, candidate, tested, minDet * det_floor_fraction);
         }
 
         if (evaluation is null) {
@@ -51,7 +42,7 @@ internal static class AreaOptimizer {
 
         ddouble initialCv = evaluation.Cv, mu = config.Damping;
 
-        Console.WriteLine($"initial={initialization}, DOF={lattice.Dimension}/{lattice.TriangleKeys.Length - 1}, " +
+        Console.WriteLine($"DOF={lattice.Dimension}/{lattice.TriangleKeys.Length - 1}, " +
                           $"representative faces={lattice.FaceOrbits.Length}/{lattice.TriangleKeys.Length}");
 
         for (int iteration = 0; ; iteration++) {

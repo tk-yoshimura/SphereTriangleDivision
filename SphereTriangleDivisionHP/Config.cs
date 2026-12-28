@@ -4,10 +4,10 @@ using System.Globalization;
 namespace SphereTriangleDivisionHP;
 
 internal sealed record Config(string? InputDir, string OutputDir, string ReferenceDir, int[] TargetNs,
-    string Initial, int Iterations, ddouble Damping, ddouble GradientTolerance, int VerboseEvery) {
+    int Iterations, ddouble Damping, ddouble GradientTolerance, int VerboseEvery) {
     public const string Usage = """
         SphereTriangleDivisionHP [--n N[,N...]] [--input-dir PATH] [--output-dir PATH]
-          [--initial auto|polar|sine|radial] [--iterations COUNT] [--damping VALUE]
+          [--iterations COUNT] [--damping VALUE]
           [--grad-tol VALUE] [--verbose-every COUNT]
 
         Generate unit-sphere octant meshes with axis-permutation-constrained Gauss–Newton.
@@ -21,7 +21,6 @@ internal sealed record Config(string? InputDir, string OutputDir, string Referen
         string outputDir = Path.Combine(root, "results_high_precision");
         int iterations = 200, verboseEvery = 0;
         ddouble damping = AreaOptimizer.DefaultDamping, gradientTolerance = AreaOptimizer.DefaultGradientTolerance;
-        string initial = "auto";
         SortedSet<int> targetNs = [];
 
         for (int i = 0; i < args.Length; i++) {
@@ -46,9 +45,6 @@ internal sealed record Config(string? InputDir, string OutputDir, string Referen
                 case "--verbose-every":
                     verboseEvery = int.Parse(Next(), CultureInfo.InvariantCulture);
                     break;
-                case "--initial":
-                    initial = Next();
-                    break;
                 case "--n":
                     foreach (string token in Next().Split(',', StringSplitOptions.TrimEntries)) {
                         targetNs.Add(int.Parse(token, CultureInfo.InvariantCulture));
@@ -64,16 +60,12 @@ internal sealed record Config(string? InputDir, string OutputDir, string Referen
             throw new ArgumentException("Use positive subdivision counts, damping and gradient tolerance, and nonnegative iteration counts.");
         }
 
-        if (initial is not ("auto" or "polar" or "sine" or "radial")) {
-            throw new ArgumentException("Select auto, polar, sine or radial for --initial.");
-        }
-
-        if (inputDir is not null && initial != "auto") {
-            throw new ArgumentException("Select either saved coordinates with --input-dir or generated coordinates with --initial.");
+        if (inputDir is not null) {
+            throw new ArgumentException("Select either saved coordinates with --input-dir");
         }
 
         return new Config(inputDir, outputDir, Path.Combine(root, "results"), [.. targetNs],
-            initial, iterations, damping, gradientTolerance, verboseEvery);
+            iterations, damping, gradientTolerance, verboseEvery);
     }
 
     private static string FindProjectRoot() {

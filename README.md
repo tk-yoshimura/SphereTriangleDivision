@@ -1,72 +1,96 @@
 # Sphere Triangle Division
 
-A notebook project for dividing a sphere octant (`x, y, z >= 0`) into `N²` spherical triangles.
+[日本語](README_JP.md)
 
-![octant_n_squared_division](figures/octant_n_squared_division.svg)
+Place the vertices of a mesh with $N^2$ planar triangles on the octant $x,y,z\ge 0$ of the unit sphere ($R=1$). The Gauss–Newton solver minimizes the variance of their areas while preserving all six permutations of the Cartesian axes ($S_3$).
 
-Area-optimized result (deterministic tension iterator):
+## Run
 
-![octant_n_squared_division_with_area_optimizer](figures/octant_n_squared_division_with_area_optimizer.svg)
+### Python
 
-Convergence and final area distribution:
+From the repository root, install NumPy and SciPy.
 
-![octant_n_squared_division_with_area_optimizer_history](figures/octant_n_squared_division_with_area_optimizer_history.svg)
+```sh
+python -m pip install numpy scipy
+```
 
-Area-colored spherical triangles (`bwr`, blue=smaller area, red=larger area):
+```python
+from pathlib import Path
 
-Before optimization:
+from octant_mesh_io import save_mesh_json
+from octant_mesh_symmetric import optimize_symmetric_octant
 
-![octant_mesh_before_area_optimizer_16](figures/octant_mesh_before_area_optimizer_16.svg)
+result = optimize_symmetric_octant(32)
+if not result.converged:
+    raise RuntimeError(result.message)
 
-After optimization:
+initial, first, final = (result.history[k].variance for k in (0, 1, -1))
+print(f"Planar area variance: {initial:.4e} -> {first:.4e} -> {final:.4e}")
 
-![octant_mesh_after_area_optimizer_16](figures/octant_mesh_after_area_optimizer_16.svg)
+path = Path("results_symmetric/octant_mesh_N32_exact.json")
+path.parent.mkdir(exist_ok=True)
+save_mesh_json(path, result.mesh, symmetry="s3", tolerance=0)
+```
 
-## Files
+Use `load_mesh_json` to restore the coordinates and connectivity. For plots, install `matplotlib` and `notebook` and open the [demo notebook](Notebooks/sphere_octant_division_with_area_optimizer.ipynb). Set `N_values = range(3, 33)` in the [batch notebook](Notebooks/batch_area_optimizer.ipynb) to run the benchmark range.
 
-- `sphere_octant_division.ipynb`: main notebook for mesh construction, visualization, and checks.
-- `sphere_octant_division_with_area_optimizer.ipynb`: deterministic iterative optimizer to reduce spherical area variance.
-- `division_result_viewer.ipynb`: loads saved division JSON and visualizes spherical triangles with area-based coloring (`bwr`), including before/after optimization views.
-- `sphere_geometry_util.py`: utility for geodesic arc sampling on the unit sphere.
-- `sphere_index_util.py`: shared index utilities (`iter_valid_ij`, `k_from_ij`, validation/count helpers).
-- `sphere_division_algorithms.py`: shared mesh/area/constraint/optimizer algorithms used by both notebooks.
-- `sphere_division_visualization.py`: shared plotting utilities (octant mesh, history/distribution, before/after comparison).
-- `results/division_result_*.json`: point-coordinate JSON files from the Python workflow; accuracy is conservatively estimated at at least 10 decimal digits.
-- `results_high_precision/division_result_*.json`: point-coordinate JSON files refined by the C# `DoubleDouble` workflow; accuracy is conservatively estimated at at least 25 decimal digits.
-- `figures/octant_n_squared_division.svg`: generated figure from the notebook example cell (`N=16`).
-- `figures/octant_n_squared_division_with_area_optimizer.svg`: before/after mesh comparison on the sphere.
-- `figures/octant_n_squared_division_with_area_optimizer_history.svg`: convergence history (`std`, `max_rel_dev`) and optimized area histogram.
-- `figures/octant_mesh_before_area_optimizer_16.svg`: area-colored (`bwr`) mesh before optimization.
-- `figures/octant_mesh_after_area_optimizer_16.svg`: area-colored (`bwr`) mesh loaded from `results/division_result_16.json`.
+### High-precision C#
 
-## Coordinate Data Format
+[SphereTriangleDivisionHP](SphereTriangleDivisionHP) targets .NET 10 and uses `DoubleDouble` arithmetic. These commands generate fresh meshes and refine a saved mesh, respectively.
 
-- Point coordinates are represented as a NumPy array with shape `(N+1, N+1, 3)`.
-- Use `positions[i, j]` (or `points[i, j]`) to access xyz.
-- Index pairs with `i + j > N` are invalid and stored as `NaN`; they are never used in algorithms.
-- Triangle vertex keys are `(i, j)` tuples, and `k` is derived as `k = N - i - j` when needed.
+```sh
+dotnet run -c Release --project SphereTriangleDivisionHP -- --n 16,32
+dotnet run -c Release --project SphereTriangleDivisionHP -- --n 32 --input-dir results
+```
 
-## How to run
+The default output is `results_symmetric_high_precision/division_result_*.json`. `--input-dir` accepts that format and the Python solver's `octant_mesh_N*_exact.json` files with `s3` symmetry.
 
-1. Open `sphere_octant_division.ipynb`.
-2. Run all cells.
-3. The example visualization cell writes:
-   - `figures/octant_n_squared_division.svg`
-4. Open `sphere_octant_division_with_area_optimizer.ipynb`.
-5. Run all cells to generate:
-   - `figures/octant_n_squared_division_with_area_optimizer.svg`
-   - `figures/octant_n_squared_division_with_area_optimizer_history.svg`
-6. Open `division_result_viewer.ipynb`.
-7. Run all cells to generate:
-   - `figures/octant_mesh_before_area_optimizer_16.svg`
-   - `figures/octant_mesh_after_area_optimizer_16.svg`
+## Algorithm
 
-## Area optimization notes
+Each lattice index $(i,j,k)$ satisfies $i+j+k=N$. Keep the representative with $i\le j\le k$ and recover the other vertices by permuting its coordinates. Zero indices fix coordinates to zero, and equal indices share a coordinate value. The reduced system has $(N^2-1-3\mathbf{1}_{2\mid N}-2\mathbf{1}_{3\mid N})/6$ tangent degrees of freedom.
 
-- Initial condition: the octant mesh from `sphere_octant_division.ipynb`.
-- Objective: make spherical triangle areas as uniform as possible.
-- Update rule (deterministic): each triangle proposes vertex movement based on signed area error from the global mean; vertex updates are averaged over incident triangles.
-- Constraints: vertices are projected back to the unit sphere, octant (`x,y,z >= 0`), and boundary geodesic arcs (`x=0`, `y=0`, `z=0`) after each update.
-- Interpretation of figures:
-  - `...with_area_optimizer.svg`: left is before optimization, right is after optimization.
-  - `...with_area_optimizer_history.svg`: left plot shows convergence (`std` and `max_rel_dev`), right plot shows final spherical-area distribution.
+Let $m=N^2$. For representative face $t$, let $w_t$ count the faces in its orbit and let $a_t=\tfrac12\lVert(b-a)\times(c-a)\rVert$ be its planar area. The weighted residual gives the population variance over all faces.
+
+$$
+z_t=\sqrt{w_t},\qquad
+\bar a=\frac{\sum_t w_t a_t}{m},\qquad
+r_t=m z_t(a_t-\bar a),\qquad
+\operatorname{Var}(a)=\frac{\lVert r\rVert^2}{m^3}.
+$$
+
+Let $G=m\,\operatorname{diag}(z)D a$ be the sparse Jacobian of the uncentered areas in representative tangent coordinates. Differentiating the mean gives $J=(I-zz^\mathsf{T}/m)G$. Each damped step solves the bordered system with $v=G^\mathsf{T}z$.
+
+$$
+\begin{bmatrix}G^\mathsf{T}G+\lambda I & -v\\-v^\mathsf{T} & m\end{bmatrix}
+\begin{bmatrix}u\\\eta\end{bmatrix}
+=
+\begin{bmatrix}-G^\mathsf{T}r\\ z^\mathsf{T}r\end{bmatrix}.
+$$
+
+Backtracking normalizes the moved representatives onto the unit sphere and restores the other vertices by permutation. Accepted steps stay within the octant, preserve face orientation and boundary order, and sufficiently decrease the variance. [Python solver](octant_mesh_symmetric.py)
+
+## Results
+
+For $N=3,\ldots,32$, Python reached the gradient tolerance in 7–10 accepted updates on every mesh. At $N=32$, symmetry reduces 1,023 tangent degrees of freedom to 170 and groups 1,024 faces into 187 orbits. The [results directory](results/) stores the converged coordinates for all 30 subdivisions in the indexed `division_result_*.json` format. The [coordinate reader](Notebooks/coordinate_fileio.py) reconstructs every vertex exactly.
+
+### Planar area heatmaps
+
+From left to right, the columns show the initial $S_3$ mesh, the mesh after the first accepted Gauss–Newton update, and the converged mesh. The color is the percentage deviation of each planar face area from its mesh mean, $100(a_t-\bar a)/\bar a$. All panels share the same scale.
+
+![Planar area heatmaps for N=8, 16, and 32 at initialization, after one accepted update, and at convergence](figures/s3_planar_area_heatmap.svg)
+
+### Variance through the accepted updates
+
+The left panel shows the planar area variance $V_k$ on a logarithmic scale. The right panel shows $V_k/V_0$. The dashed line marks the first accepted update.
+
+![Planar face-area variance and fraction of initial variance by accepted update](figures/s3_planar_variance_history.svg)
+
+| $N$ | Initial $V_0$ | First update $V_1$ | Converged $V_K$ | Total decrease |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | $2.428\times10^{-6}$ | $2.177\times10^{-6}$ | $2.174\times10^{-6}$ | 10.46% |
+| 16 | $4.311\times10^{-8}$ | $3.545\times10^{-8}$ | $3.538\times10^{-8}$ | 17.94% |
+| 32 | $7.554\times10^{-10}$ | $5.690\times10^{-10}$ | $5.584\times10^{-10}$ | 26.07% |
+
+The companion paper includes the full benchmark and the derivation of the reduced system. [SphereTriangleDivisionDoc](https://github.com/tk-yoshimura/SphereTriangleDivisionDoc)
+
+[MIT License](LICENSE)

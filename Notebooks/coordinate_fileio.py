@@ -32,65 +32,8 @@ def _canonicalize_triplet(i, j, k, xyz):
     return (int(best_ip[0]), int(best_ip[1]), int(best_ip[2])), np.asarray(best_vp, dtype=float)
 
 
-def _validate_positions_shape(n, positions):
-    """Validate the point-array shape used for serialization."""
-    if not isinstance(positions, np.ndarray):
-        raise TypeError("positions must be a numpy.ndarray.")
-    expected_shape = (n + 1, n + 1, 3)
-    if positions.shape != expected_shape:
-        raise ValueError(f"positions shape must be {expected_shape}, got {positions.shape}.")
-
-
-def _valid_position_mask(positions):
-    """Return a mask of lattice points that contain valid coordinates."""
-    return ~np.isnan(positions[:, :, 0])
-
-
-def save_division_result(path, n, positions, index_averaging=True):
-    """Save symmetry-reduced point coordinates to the project JSON format."""
-    _validate_positions_shape(n, positions)
-
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    canonical = {}
-    for i, j, k in iter_valid_ijk(n):
-        if np.isnan(positions[i, j]).any():
-            continue
-        key_c, xyz_c = _canonicalize_triplet(i, j, k, positions[i, j])
-        if key_c not in canonical:
-            canonical[key_c] = xyz_c
-
-    points = []
-    for i, j, k in sorted(canonical.keys()):
-        if i > j:
-            continue
-        if j == k and i != j:
-            continue
-        x, y, z = canonical[(i, j, k)].tolist()
-
-        if index_averaging:
-            if i == j and j == k:
-                x = y = z = np.sqrt(3) / 3
-            elif i == j:
-                x = y = (x + y) / 2 if k > 0 else np.sqrt(2) / 2
-            elif j == k:
-                y = z = (y + z) / 2 if i > 0 else np.sqrt(2) / 2
-            elif i == k:
-                x = z = (x + z) / 2 if j > 0 else np.sqrt(2) / 2
-
-        points.append({"i": int(i), "j": int(j), "xyz": [float(x), float(y), float(z)]})
-
-    payload = {"N": int(n), "points": points}
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    return path
-
-
-def load_division_result(path):
-    """Load a result JSON and expand it back to the full point array."""
-    path = Path(path)
-    payload = json.loads(path.read_text(encoding="utf-8"))
-
+def _expand_division_result(payload):
+    """Expand the archived format's axis-permutation representatives."""
     n = int(payload["N"])
     canonical = {}
     for rec in payload["points"]:
@@ -116,6 +59,12 @@ def load_division_result(path):
     return n, positions
 
 
+def load_division_result(path):
+    """Load archived result JSON into the full point array."""
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    return _expand_division_result(payload)
+
+
 def validate_division_result(path, tol=1e-12):
     """Validate saved coordinates against index and geometric constraints."""
     path = Path(path)
@@ -134,8 +83,8 @@ def validate_division_result(path, tol=1e-12):
         if i < 0 or j < 0 or i > n or j > n or i + j > n:
             index_errors.append({"i": i, "j": j})
 
-    _, positions = load_division_result(path)
-    full_count = int(np.count_nonzero(_valid_position_mask(positions)))
+    _, positions = _expand_division_result(payload)
+    full_count = int(np.count_nonzero(~np.isnan(positions[..., 0])))
 
     sphere_violations = []
     arc_violations = []

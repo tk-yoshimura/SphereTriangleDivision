@@ -235,167 +235,20 @@ def project_center_for_vertex(center, key, n):
 
 
 def build_projected_positions(n):
-    """Build the initial projected positions used by the optimizer."""
-    points, _, _ = build_octant_mesh(n)
-    point_ij = point_ij_array(n)
-    positions = np.full_like(points, np.nan)
-    positions[point_ij[:, 0], point_ij[:, 1]] = _project_vertices_batch(
-        normalize(points[point_ij[:, 0], point_ij[:, 1]]),
-        point_ij,
-        n,
-    )
+    """Build the historical initial mesh on the sphere and its boundary."""
+    positions = build_octant_points(n)
+    i, j = point_ij_array(n).T
+    indices = np.column_stack((i, j, n - i - j))
+    points = np.maximum(normalize(positions[i, j]), 0.0)
+    points[indices == 0] = 0.0
+    points = normalize(points)
+    corners = np.count_nonzero(indices, axis=1) == 1
+    points[corners] = indices[corners] > 0
+    positions[i, j] = points
     return positions
-
-
-def _project_vertices_batch(vertices, point_ij, n):
-    """Project a batch of vertices onto sphere and boundary constraints."""
-    projected = np.asarray(vertices, dtype=float).copy()
-    projected = np.maximum(projected, 0.0)
-
-    pi = point_ij[:, 0]
-    pj = point_ij[:, 1]
-    pk = n - pi - pj
-
-    is_corner = ((pi == n) & (pj == 0)) | ((pi == 0) & (pj == n)) | ((pi == 0) & (pj == 0))
-    is_edge_i0 = (pi == 0) & (pj > 0) & (pk > 0)
-    is_edge_j0 = (pj == 0) & (pi > 0) & (pk > 0)
-    is_edge_k0 = (pk == 0) & (pi > 0) & (pj > 0)
-
-    projected[is_edge_i0, 0] = 0.0
-    projected[is_edge_j0, 1] = 0.0
-    projected[is_edge_k0, 2] = 0.0
-
-    zero_edge_i0 = is_edge_i0 & (projected[:, 1] == 0.0) & (projected[:, 2] == 0.0)
-    zero_edge_j0 = is_edge_j0 & (projected[:, 0] == 0.0) & (projected[:, 2] == 0.0)
-    zero_edge_k0 = is_edge_k0 & (projected[:, 0] == 0.0) & (projected[:, 1] == 0.0)
-
-    projected[zero_edge_i0, 1:] = 1.0 / np.sqrt(2.0)
-    projected[zero_edge_j0, 0] = 1.0 / np.sqrt(2.0)
-    projected[zero_edge_j0, 2] = 1.0 / np.sqrt(2.0)
-    projected[zero_edge_k0, 0:2] = 1.0 / np.sqrt(2.0)
-
-    norms = np.linalg.norm(projected, axis=1)
-    zero_norm = norms <= 0.0
-    if np.any(zero_norm):
-        for idx in np.flatnonzero(zero_norm):
-            i = int(pi[idx])
-            j = int(pj[idx])
-            projected[idx] = normalize(lattice_to_octant_point(i, j, k_from_ij(n, i, j), n))
-            if is_edge_i0[idx]:
-                projected[idx, 0] = 0.0
-                projected[idx] = normalize(np.maximum(projected[idx], 0.0))
-            elif is_edge_j0[idx]:
-                projected[idx, 1] = 0.0
-                projected[idx] = normalize(np.maximum(projected[idx], 0.0))
-            elif is_edge_k0[idx]:
-                projected[idx, 2] = 0.0
-                projected[idx] = normalize(np.maximum(projected[idx], 0.0))
-        norms = np.linalg.norm(projected, axis=1)
-
-    non_corner = ~is_corner
-    projected[non_corner] /= norms[non_corner, None]
-
-    projected[is_corner & (pi == n)] = np.array([1.0, 0.0, 0.0])
-    projected[is_corner & (pj == n)] = np.array([0.0, 1.0, 0.0])
-    projected[is_corner & (pk == n)] = np.array([0.0, 0.0, 1.0])
-
-    return projected
-
-
-def _project_centers_for_vertices_batch(centers, point_ij, n):
-    """Project a batch of triangle centers for their incident vertices."""
-    projected = normalize(centers)
-
-    pi = point_ij[:, 0]
-    pj = point_ij[:, 1]
-    pk = n - pi - pj
-
-    is_corner = ((pi == n) & (pj == 0)) | ((pi == 0) & (pj == n)) | ((pi == 0) & (pj == 0))
-    is_edge_i0 = (pi == 0) & (pj > 0) & (pk > 0)
-    is_edge_j0 = (pj == 0) & (pi > 0) & (pk > 0)
-    is_edge_k0 = (pk == 0) & (pi > 0) & (pj > 0)
-
-    edge_mask = is_edge_i0 | is_edge_j0 | is_edge_k0
-    projected[edge_mask] = np.maximum(projected[edge_mask], 0.0)
-    projected[is_edge_i0, 0] = 0.0
-    projected[is_edge_j0, 1] = 0.0
-    projected[is_edge_k0, 2] = 0.0
-    if np.any(edge_mask):
-        projected[edge_mask] = normalize(projected[edge_mask])
-
-    projected[is_corner & (pi == n)] = np.array([1.0, 0.0, 0.0])
-    projected[is_corner & (pj == n)] = np.array([0.0, 1.0, 0.0])
-    projected[is_corner & (pk == n)] = np.array([0.0, 0.0, 1.0])
-
-    return projected
 
 
 def _triangle_xyz_from_positions(positions, triangle_keys):
     """Gather triangle coordinates from a point array and triangle keys."""
     tri_ij = triangle_vertex_array(triangle_keys)
     return positions[tri_ij[:, :, 0], tri_ij[:, :, 1]]
-
-
-def run_tension_equalizer(n, iterations=500, lr=0.2, lr_decay=True, verbose_every=25):
-    """Iteratively reduce spherical area variance under octant constraints."""
-    _, triangle_keys, _ = build_octant_mesh(n)
-    point_ij = point_ij_array(n)
-    tri_ij = triangle_vertex_array(triangle_keys)
-
-    positions = build_projected_positions(n)
-    history = []
-
-    std_area_prev, max_rel_prev = np.inf, np.inf
-
-    for it in range(1, iterations + 1):
-        tri_va = positions[tri_ij[:, 0, 0], tri_ij[:, 0, 1]]
-        tri_vb = positions[tri_ij[:, 1, 0], tri_ij[:, 1, 1]]
-        tri_vc = positions[tri_ij[:, 2, 0], tri_ij[:, 2, 1]]
-        tri_areas = spherical_triangle_area(tri_va, tri_vb, tri_vc)
-        tri_centers = normalize(tri_va + tri_vb + tri_vc)
-
-        mean_area = float(tri_areas.mean())
-        std_area = float(tri_areas.std(ddof=0))
-        max_rel = float(np.max(np.abs(tri_areas - mean_area) / max(mean_area, 1e-15)))
-        history.append((it, mean_area, std_area, max_rel))
-
-        eps = 1e-14
-        if lr_decay and std_area_prev / std_area - 1 <= eps and max_rel_prev / max_rel - 1 <= eps:
-            lr *= 0.99
-        std_area_prev = std_area
-        max_rel_prev = max_rel
-
-        if verbose_every and (it % verbose_every == 0 or it == iterations):
-            print(f"iter={it:5d} std={std_area:.12e} max_rel={max_rel:.8e} lr={lr:.4e}")
-
-        if it == iterations or lr < 1e-15:
-            break
-
-        move_sum = np.zeros_like(positions)
-        move_count = np.zeros((n + 1, n + 1), dtype=int)
-        rel = (tri_areas - mean_area) / max(mean_area, 1e-15)
-        rel_vertices = np.repeat(rel, 3)
-        center_vertices = np.repeat(tri_centers, 3, axis=0)
-        vertex_ij = tri_ij.reshape(-1, 2)
-        vertex_positions = positions[vertex_ij[:, 0], vertex_ij[:, 1]]
-        projected_centers = _project_centers_for_vertices_batch(center_vertices, vertex_ij, n)
-        deltas = rel_vertices[:, None] * (projected_centers - vertex_positions)
-        np.add.at(move_sum, (vertex_ij[:, 0], vertex_ij[:, 1], slice(None)), deltas)
-        np.add.at(move_count, (vertex_ij[:, 0], vertex_ij[:, 1]), 1)
-
-        new_positions = np.full_like(positions, np.nan)
-        moves = np.zeros((len(point_ij), 3), dtype=float)
-        valid_move = move_count[point_ij[:, 0], point_ij[:, 1]] > 0
-        if np.any(valid_move):
-            moves[valid_move] = (
-                move_sum[point_ij[valid_move, 0], point_ij[valid_move, 1]]
-                / move_count[point_ij[valid_move, 0], point_ij[valid_move, 1], None]
-            )
-        new_positions[point_ij[:, 0], point_ij[:, 1]] = _project_vertices_batch(
-            positions[point_ij[:, 0], point_ij[:, 1]] + lr * moves,
-            point_ij,
-            n,
-        )
-        positions = new_positions
-
-    return positions, triangle_keys, np.array(history, dtype=float)

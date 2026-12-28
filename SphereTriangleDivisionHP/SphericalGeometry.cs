@@ -39,7 +39,4 @@ internal static class SphericalGeometry {
 
         return v.Normal;
     }
-
-    public static Vector3D Max(Vector3D v, ddouble lower) =>
-        new(ddouble.Max(v.X, lower), ddouble.Max(v.Y, lower), ddouble.Max(v.Z, lower));
 }

@@ -33,24 +33,4 @@ internal static class LatticeGrid {
 
         return triangles.ToArray();
     }
-
-    public static (ConstraintMode mode, int axis) ClassifyVertexConstraint(LatticeKey key, int n) {
-        int k = n - key.I - key.J;
-        int zeroCount = (key.I == 0 ? 1 : 0) + (key.J == 0 ? 1 : 0) + (k == 0 ? 1 : 0);
-
-        if (zeroCount >= 2) {
-            return (ConstraintMode.Corner, -1);
-        }
-        if (key.I == 0) {
-            return (ConstraintMode.Edge, 0);
-        }
-        if (key.J == 0) {
-            return (ConstraintMode.Edge, 1);
-        }
-        if (k == 0) {
-            return (ConstraintMode.Edge, 2);
-        }
-
-        return (ConstraintMode.Interior, -1);
-    }
 }

@@ -54,5 +54,6 @@ nuget.exe
 nugetpack.bat
 /**/*.nuspec
 /**/*.nupkg
+results_multiprecision/
 
 # Safelist

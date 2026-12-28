@@ -10,10 +10,12 @@ internal static class DivisionResultJson {
         using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
 
         JsonElement root = doc.RootElement;
+
         if (root.TryGetProperty("schema", out JsonElement schema)) {
             if (schema.GetString() != "octant-mesh-coordinates/v1") {
                 throw new JsonException("Unrecognized mesh coordinate schema.");
             }
+
             return LoadCompact(root);
         }
 
@@ -28,6 +30,7 @@ internal static class DivisionResultJson {
             if (i < 0 || j < 0 || k < 0 || i > n || j > n) {
                 throw new JsonException("Point index is outside the triangular lattice.");
             }
+
             Vector3D xyz = ReadVector(point.GetProperty("xyz"));
             xyz = ApplyIndexAveraging(xyz, i, j, k);
 
@@ -40,50 +43,64 @@ internal static class DivisionResultJson {
 
     private static DivisionResult LoadCompact(JsonElement root) {
         int n = ReadSubdivision(root, "n");
+
         if (root.GetProperty("symmetry").GetString() != "s3" || ReadDDouble(root.GetProperty("radius")) != 1) {
             throw new JsonException("Compact input must declare s3 symmetry on the unit sphere.");
         }
+
         bool omitCorners = root.GetProperty("omit_fixed_corners").GetBoolean();
         JsonElement coordinates = root.GetProperty("coordinates");
         Dictionary<(int, int, int), Vector3D> canonical = [];
         int row = 0;
+
         foreach ((int i, int j) in LatticeGrid.BuildPointKeys(n)) {
             int k = n - i - j;
+
             if (i > j || j > k) {
                 continue;
             }
+
             if (omitCorners && k == n) {
                 canonical.Add((i, j, k), new Vector3D(0d, 0d, 1d));
                 continue;
             }
+
             if (row >= coordinates.GetArrayLength()) {
                 throw new JsonException("Compact coordinate count is inconsistent with the subdivision.");
             }
+
             canonical.Add((i, j, k), ReadVector(coordinates[row++]));
         }
+
         if (row != coordinates.GetArrayLength() || row != root.GetProperty("representative_count").GetInt32() ||
             ((long)n + 1) * (n + 2L) / 2 != root.GetProperty("vertex_count").GetInt32()) {
+
             throw new JsonException("Compact coordinate counts are inconsistent with the subdivision.");
         }
+
         return Expand(n, canonical);
     }
 
     private static int ReadSubdivision(JsonElement root, string property) {
         int n = root.GetProperty(property).GetInt32();
+
         if (n < 1) {
             throw new JsonException("The subdivision count must be positive.");
         }
+
         return n;
     }
 
     private static DivisionResult Expand(int n, Dictionary<(int, int, int), Vector3D> canonical) {
         Vector3D[,] positions = GridArrayUtil.CreateZeroFilled(n + 1, n + 1);
+
         foreach (((int i, int j, int k) key, Vector3D xyz) in canonical) {
             int[] idx = [key.i, key.j, key.k];
 
             foreach (int[] p in LatticeSymmetry.Permutations) {
                 int pi = idx[p[0]];
                 int pj = idx[p[1]];
+
                 positions[pi, pj] = LatticeSymmetry.Permute(xyz, p);
             }
         }
@@ -99,6 +116,7 @@ internal static class DivisionResultJson {
         foreach (LatticeKey key in LatticeGrid.BuildPointKeys(n)) {
             Vector3D xyz = positions[key.I, key.J];
             int k = n - key.I - key.J;
+
             ((int ci, int cj, int ck) canonicalKey, Vector3D canonicalVec) =
                 LatticeSymmetry.CanonicalizeTriplet(key.I, key.J, k, xyz);
 

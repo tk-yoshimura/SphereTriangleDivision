@@ -4,7 +4,7 @@ using DoubleDoubleGeometry.Geometry3D;
 namespace SphereTriangleDivisionHP;
 
 internal static class SphericalGeometry {
-    public static readonly ddouble AreaEps = ddouble.Parse("1e-60");
+    public static readonly ddouble AreaEps = "1e-60";
 
     public static ddouble[] ComputeTriangleAreas(Vector3D[,] positions, TriangleKey[] triangleKeys) {
         ddouble[] areas = new ddouble[triangleKeys.Length];

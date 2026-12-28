@@ -27,7 +27,7 @@ from octant_mesh import (
     _AxisOrbitLayout,
     _axis_orbits,
     _lattice_index,
-    make_octant_mesh,
+    _octant_topology,
     validate_mesh,
 )
 
@@ -122,15 +122,15 @@ class _Candidate:
     error: float
 
 
-def _prepare_candidate(template: OctantMesh, xyz: np.ndarray, symmetry: str,
-                       tolerance: float) -> _Candidate | None:
-    layout = _axis_orbits(template.ijk, template.n, _GROUPS[symmetry])
+def _prepare_candidate(mesh: OctantMesh, symmetry: str, tolerance: float) -> _Candidate | None:
+    xyz = mesh.vertices
+    layout = _axis_orbits(mesh.ijk, mesh.n, _GROUPS[symmetry])
     q = layout.indices
     exact = layout.is_exact(xyz)
     if exact:
         rep = xyz[layout.representatives].copy()
     elif tolerance > 0:
-        rep = _symmetric_representatives(xyz, template.n, template.radius, layout)
+        rep = _symmetric_representatives(xyz, mesh.n, mesh.radius, layout)
     else:
         return None
     rebuilt = layout.expand(rep)
@@ -143,16 +143,16 @@ def _prepare_candidate(template: OctantMesh, xyz: np.ndarray, symmetry: str,
             return None
         error = 0.0
     else:
-        error = float(np.max(np.linalg.norm((rebuilt-xyz)/template.radius, axis=1)))
+        error = float(np.max(np.linalg.norm((rebuilt-xyz)/mesh.radius, axis=1)))
         if error > tolerance:
             return None
     try:
-        validate_mesh(replace(template, vertices=rebuilt))
+        validate_mesh(replace(mesh, vertices=rebuilt))
     except ValueError:
         return None
-    corner_reps = _corner_mask(q, template.n)
+    corner_reps = _corner_mask(q, mesh.n)
     omit_corners = np.array_equal(rep[corner_reps],
-                                  _corner_xyz(q[corner_reps], template.n, template.radius))
+                                  _corner_xyz(q[corner_reps], mesh.n, mesh.radius))
     stored = rep[~corner_reps] if omit_corners else rep
     return _Candidate(symmetry, stored, bool(omit_corners), error)
 
@@ -194,24 +194,24 @@ def save_mesh_json(path: str | os.PathLike, mesh: OctantMesh, *,
 
     # A user may supply a valid reordered mesh: canonicalize by ijk, not
     # floating point coordinates, before inferring any symmetry.
-    template = make_octant_mesh(mesh.n, mesh.radius, initial="radial")
-    xyz = np.empty((len(template.ijk), 3), dtype=float)
+    ijk, faces = _octant_topology(mesh.n)
+    xyz = np.empty((len(ijk), 3), dtype=float)
     xyz[_lattice_index(mesh.n, mesh.ijk)] = np.asarray(mesh.vertices, dtype=float)
-    template = replace(template, initialization=str(mesh.initialization))
+    canonical = OctantMesh(int(mesh.n), float(mesh.radius), xyz, faces, ijk, str(mesh.initialization))
 
     if symmetry == "auto":
-        candidate = _prepare_candidate(template, xyz, "s3", tol)
+        candidate = _prepare_candidate(canonical, "s3", tol)
         if candidate is None:
-            candidate = _prepare_candidate(template, xyz, "c3", tol)
+            candidate = _prepare_candidate(canonical, "c3", tol)
         if candidate is None:
-            possibles = [_prepare_candidate(template, xyz, g, tol)
+            possibles = [_prepare_candidate(canonical, g, tol)
                          for g in ("xy", "xz", "yz")]
             candidate = min((c for c in possibles if c is not None),
                             key=lambda c: (len(c.coordinates), c.error), default=None)
         if candidate is None:
-            candidate = _prepare_candidate(template, xyz, "none", tol)
+            candidate = _prepare_candidate(canonical, "none", tol)
     else:
-        candidate = _prepare_candidate(template, xyz, symmetry, tol)
+        candidate = _prepare_candidate(canonical, symmetry, tol)
     if candidate is None:
         raise ValueError(f"Cannot reproduce a valid {symmetry} mesh within "
                          f"tolerance={tol:g}; use auto, none, or an explicitly larger tolerance.")
@@ -225,7 +225,7 @@ def save_mesh_json(path: str | os.PathLike, mesh: OctantMesh, *,
         "radius": info.radius,
         "symmetry": info.symmetry,
         "omit_fixed_corners": info.omitted_fixed_corners,
-        "initialization": template.initialization,
+        "initialization": canonical.initialization,
         "vertex_count": info.total_vertices,
         "representative_count": info.stored_vertices,
         "tolerance_relative_to_radius": info.tolerance,
@@ -282,13 +282,13 @@ def load_mesh_json(path: str | os.PathLike) -> OctantMesh:
     if error > tol:
         raise ValueError("recorded reconstruction error exceeds tolerance")
 
-    template = make_octant_mesh(n, float(radius), initial="radial")
-    layout = _axis_orbits(template.ijk, n, _GROUPS[symmetry])
+    ijk, faces = _octant_topology(n)
+    layout = _axis_orbits(ijk, n, _GROUPS[symmetry])
     q = layout.indices
     corner_reps = _corner_mask(q, n)
     stored_rows = ~corner_reps if omit else np.ones(len(q), dtype=bool)
     expected = int(stored_rows.sum())
-    if data.get("vertex_count") != len(template.ijk) or data.get("representative_count") != expected:
+    if data.get("vertex_count") != len(ijk) or data.get("representative_count") != expected:
         raise ValueError("vertex or representative count is inconsistent with n and symmetry")
     raw = data.get("coordinates")
     if not isinstance(raw, list) or len(raw) != expected:
@@ -309,7 +309,7 @@ def load_mesh_json(path: str | os.PathLike) -> OctantMesh:
     saved_initialization = data.get("initialization", "")
     if not isinstance(saved_initialization, str):
         raise ValueError("initialization metadata must be a string")
-    mesh = replace(template, vertices=xyz, initialization=saved_initialization)
+    mesh = OctantMesh(n, float(radius), xyz, faces, ijk, saved_initialization)
     validate_mesh(mesh)
     return mesh
 

@@ -60,10 +60,6 @@ internal sealed record Config(string? InputDir, string OutputDir, string Referen
             throw new ArgumentException("Use positive subdivision counts, damping and gradient tolerance, and nonnegative iteration counts.");
         }
 
-        if (inputDir is not null) {
-            throw new ArgumentException("Select either saved coordinates with --input-dir");
-        }
-
         return new Config(inputDir, outputDir, Path.Combine(root, "results"), [.. targetNs],
             iterations, damping, gradientTolerance, verboseEvery);
     }

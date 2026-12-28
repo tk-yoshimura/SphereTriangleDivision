@@ -12,7 +12,6 @@ from typing import Literal
 import numpy as np
 
 Array = np.ndarray
-Initial = Literal["polar", "sine", "radial", "auto"]
 
 
 @dataclass(frozen=True)
@@ -122,50 +121,34 @@ def _octant_topology(n: int) -> tuple[Array, Array]:
     return np.column_stack((i, j, k)), faces
 
 
-def _initial_coordinates(ijk: Array, n: int, kind: str) -> Array:
-    """Generate one initializer before normalization or symmetry averaging."""
-    if kind == "polar":
-        i, j, _ = ijk.T
-        s = i + j
-        u = s / n
-        # cos(theta) = 1-u²; sin(theta) = u*sqrt(2-u²).
-        phi = (np.pi / 2) * np.divide(j, s, out=np.zeros(len(s)), where=s != 0)
-        rho = u * np.sqrt(2 - u*u)
-        xyz = np.column_stack((rho * np.cos(phi), rho * np.sin(phi), 1 - u*u))
-    elif kind == "sine":
-        xyz = np.sin((np.pi / (2*n)) * ijk)
-    else:
-        xyz = ijk.astype(float)
+def _polar_coordinates(ijk: Array, n: int) -> Array:
+    """Evaluate the polar chart before normalization or symmetry averaging."""
+    i, j, _ = ijk.T
+    s = i + j
+    u = s / n
+    # cos(theta) = 1-u²; sin(theta) = u*sqrt(2-u²).
+    phi = (np.pi / 2) * np.divide(j, s, out=np.zeros(len(s)), where=s != 0)
+    rho = u * np.sqrt(2 - u*u)
+    xyz = np.column_stack((rho * np.cos(phi), rho * np.sin(phi), 1 - u*u))
     xyz[ijk == 0] = 0.0
     return xyz
 
 
-def make_octant_mesh(n: int, radius: float = 1.0,
-                     initial: Initial = "auto") -> OctantMesh:
-    """Construct the N²-face mesh with a fixed triangular connectivity.
-
-    polar: spherical zone area proportional to s², s = i+j.
-    sine: axis-permutation-symmetric initial positions.
-    radial: normalized integer barycentric coordinates.
-    auto: evaluate polar and sine; choose the smaller planar-area variance.
-    """
+def _mesh_dimensions(n: int, radius: float) -> tuple[int, float]:
     if isinstance(n, (bool, np.bool_)) or not isinstance(n, (int, np.integer)) or n < 1:
         raise ValueError("n must be a positive integer")
-    n = int(n)
     radius = float(radius)
     if not np.isfinite(radius) or radius <= 0:
         raise ValueError("radius must be finite and positive")
-    if initial not in ("polar", "sine", "radial", "auto"):
-        raise ValueError("unknown initialization")
+    return int(n), radius
 
+
+def make_octant_mesh(n: int, radius: float = 1.0) -> OctantMesh:
+    """Construct the N²-face mesh using a single polar chart."""
+    n, radius = _mesh_dimensions(n, radius)
     ijk, faces = _octant_topology(n)
-    if initial == "auto":
-        candidates = {k: _row_unit(_initial_coordinates(ijk, n, k)) for k in ("polar", "sine")}
-        initial = min(candidates, key=lambda k: np.var(face_areas(candidates[k], faces)))
-        xyz = candidates[initial]
-    else:
-        xyz = _row_unit(_initial_coordinates(ijk, n, initial))
-    mesh = OctantMesh(n, radius, radius*xyz, faces, ijk, initial)
+    xyz = radius * _row_unit(_polar_coordinates(ijk, n))
+    mesh = OctantMesh(n, radius, xyz, faces, ijk, "polar")
     validate_mesh(mesh)
     return mesh
 

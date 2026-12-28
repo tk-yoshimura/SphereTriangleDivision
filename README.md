@@ -43,9 +43,11 @@ dotnet run -c Release --project SphereTriangleDivisionHP -- --n 16,32
 dotnet run -c Release --project SphereTriangleDivisionHP -- --n 32 --input-dir results
 ```
 
-The default output is `results_symmetric_high_precision/division_result_*.json`. `--input-dir` accepts that format and the Python solver's `octant_mesh_N*_exact.json` files with `s3` symmetry.
+The default output is `results_high_precision/division_result_*.json`. `--input-dir` accepts the indexed point format and the Python solver's compact JSON with `s3` symmetry.
 
 ## Algorithm
+
+The initial mesh is formed by averaging three polar charts related by cyclic axis permutation.
 
 Each lattice index $(i,j,k)$ satisfies $i+j+k=N$. Keep the representative with $i\le j\le k$ and recover the other vertices by permuting its coordinates. Zero indices fix coordinates to zero, and equal indices share a coordinate value. The reduced system has $(N^2-1-3\mathbf{1}_{2\mid N}-2\mathbf{1}_{3\mid N})/6$ tangent degrees of freedom.
 
@@ -71,7 +73,7 @@ Backtracking normalizes the moved representatives onto the unit sphere and resto
 
 ## Results
 
-For $N=3,\ldots,32$, Python reached the gradient tolerance in 7–10 accepted updates on every mesh. At $N=32$, symmetry reduces 1,023 tangent degrees of freedom to 170 and groups 1,024 faces into 187 orbits. The [results directory](results/) stores the converged coordinates for all 30 subdivisions in the indexed `division_result_*.json` format. The [coordinate reader](Notebooks/coordinate_fileio.py) reconstructs every vertex exactly.
+For $N=3,\ldots,32$, Python reached the gradient tolerance in 7–10 accepted updates on every mesh. At $N=32$, symmetry reduces 1,023 tangent degrees of freedom to 170 and groups 1,024 faces into 187 orbits. The [results directory](results/) stores converged coordinates as compact `division_result_*.json` files. [load_mesh_json](octant_mesh_io.py) reconstructs every vertex exactly.
 
 ### Planar area heatmaps
 

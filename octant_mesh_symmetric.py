@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 from itertools import permutations
-from typing import Literal
 import warnings
 
 import numpy as np
@@ -20,12 +19,12 @@ from scipy import sparse
 from scipy.sparse.linalg import MatrixRankWarning, spsolve
 
 from octant_mesh import (
-    OctantMesh, Iteration, OptimizationResult, make_octant_mesh, validate_mesh,
+    OctantMesh, Iteration, OptimizationResult, validate_mesh,
     face_areas, _area_gradients, _row_unit, _det_faces, _edges, _edge_lengths,
-    _axis_orbits, _boundary_sequences, _feasible, _initial_coordinates, _AxisOrbitLayout,
+    _axis_orbits, _boundary_sequences, _feasible, _mesh_dimensions, _octant_topology,
+    _polar_coordinates, _AxisOrbitLayout,
 )
 
-Initial = Literal["auto", "polar", "sine", "radial"]
 _PERMS = tuple(permutations(range(3)))
 _CYCLIC_AXES = ((0, 1, 2), (1, 2, 0), (2, 0, 1))
 
@@ -60,49 +59,27 @@ def _fix_rep_coordinates(raw: np.ndarray, q: np.ndarray) -> np.ndarray:
     return p
 
 
-def _initial_reps(q: np.ndarray, n: int, kind: str) -> np.ndarray:
-    if kind == "polar":
-        # Exchanging the two equatorial axes complements phi and duplicates
-        # the aligned contribution. Normalization removes the common scale.
-        raw = sum(
-            _initial_coordinates(q[:, axes], n, kind)[:, np.argsort(axes)]
-            for axes in _CYCLIC_AXES
-        )
-    else:
-        raw = _initial_coordinates(q, n, kind)
+def _polar_representatives(q: np.ndarray, n: int) -> np.ndarray:
+    # Exchanging the two equatorial axes complements phi and duplicates
+    # the aligned contribution. Normalization removes the common scale.
+    raw = sum(
+        _polar_coordinates(q[:, axes], n)[:, np.argsort(axes)]
+        for axes in _CYCLIC_AXES
+    )
     return _fix_rep_coordinates(raw, q)
 
 
-def make_symmetric_octant_mesh(n: int, radius: float = 1.0,
-                                initial: Initial = "auto") -> OctantMesh:
-    """Generate an exactly axis-permutation-symmetric initial mesh.
-
-    'polar' is the permutation-averaged spherical-zone initializer, 'sine'
-    and 'radial' are generated in the fundamental domain only. 'auto' selects
-    a valid candidate with the smallest full planar-area variance.
-    """
-    if initial not in ("auto","polar","sine","radial"):
-        raise ValueError("initial must be auto, polar, sine or radial")
-    template=make_octant_mesh(n,radius,initial="radial")
-    orbit = _axis_orbits(template.ijk, template.n, _PERMS)
-    kinds=("polar","sine","radial") if initial=="auto" else (initial,)
-    candidates=[]
-    for kind in kinds:
-        rep = _initial_reps(orbit.indices, template.n, kind)
-        xyz = template.radius * orbit.expand(rep)
-        candidate=replace(template,vertices=xyz,initialization="s3-"+kind)
-        try:
-            validate_mesh(candidate)
-        except ValueError:
-            if initial!="auto":
-                raise
-            continue
-        if not orbit.is_exact(xyz):
-            raise RuntimeError("initial symmetry was not exactly preserved")
-        candidates.append(candidate)
-    if not candidates:
-        raise ValueError("no feasible symmetric initial mesh")
-    return min(candidates,key=lambda m:float(m.areas.var()))
+def make_symmetric_octant_mesh(n: int, radius: float = 1.0) -> OctantMesh:
+    """Generate an exactly symmetric mesh by averaging three polar charts."""
+    n, radius = _mesh_dimensions(n, radius)
+    ijk, faces = _octant_topology(n)
+    orbit = _axis_orbits(ijk, n, _PERMS)
+    xyz = radius * orbit.expand(_polar_representatives(orbit.indices, n))
+    mesh = OctantMesh(n, radius, xyz, faces, ijk, "s3-polar")
+    validate_mesh(mesh)
+    if not orbit.is_exact(xyz):
+        raise RuntimeError("initial symmetry was not exactly preserved")
+    return mesh
 
 
 def symmetrize_mesh(mesh: OctantMesh) -> OctantMesh:
@@ -342,7 +319,6 @@ def optimize_symmetric_mesh(mesh: OctantMesh, *, max_iter: int = 200,
     return OptimizationResult(mesh,final,tuple(history),converged,message)
 
 
-def optimize_symmetric_octant(n: int, radius: float = 1.0,
-                               initial: Initial = "auto", **kwargs) -> OptimizationResult:
-    """Generate an exactly symmetric initial mesh and minimize its area variance."""
-    return optimize_symmetric_mesh(make_symmetric_octant_mesh(n,radius,initial),**kwargs)
+def optimize_symmetric_octant(n: int, radius: float = 1.0, **kwargs) -> OptimizationResult:
+    """Generate a symmetric polar mesh and minimize its area variance."""
+    return optimize_symmetric_mesh(make_symmetric_octant_mesh(n, radius), **kwargs)

@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from octant_mesh import _initial_coordinates, area_stats, validate_mesh
+from octant_mesh import _polar_coordinates, area_stats, validate_mesh
 from octant_mesh_io import load_mesh_json, save_mesh_json
 from octant_mesh_symmetric import make_symmetric_octant_mesh, optimize_symmetric_octant, symmetry_error
 from sphere_division_algorithms import build_octant_triangle_keys
@@ -16,9 +16,9 @@ class OctantMeshTest(unittest.TestCase):
     def test_three_polar_charts_match_the_six_permutation_average(self):
         for n in (2, 8, 32):
             with self.subTest(n=n):
-                mesh = make_symmetric_octant_mesh(n, initial="polar")
+                mesh = make_symmetric_octant_mesh(n)
                 six_charts = [
-                    _initial_coordinates(mesh.ijk[:, axes], n, "polar")[:, np.argsort(axes)]
+                    _polar_coordinates(mesh.ijk[:, axes], n)[:, np.argsort(axes)]
                     for axes in permutations(range(3))
                 ]
                 expected = np.mean(six_charts, axis=0)

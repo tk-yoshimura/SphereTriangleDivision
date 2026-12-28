@@ -43,9 +43,11 @@ dotnet run -c Release --project SphereTriangleDivisionHP -- --n 16,32
 dotnet run -c Release --project SphereTriangleDivisionHP -- --n 32 --input-dir results
 ```
 
-既定の出力先は `results_symmetric_high_precision/division_result_*.json` です。`--input-dir` ではこの形式と、Python 版が `s3` 対称性で保存した `octant_mesh_N*_exact.json` を読み込めます。
+既定の出力先は `results_high_precision/division_result_*.json` です。`--input-dir` では格子添字付きの形式と、Python 版が `s3` 対称性で保存したコンパクト JSON を読み込めます。
 
 ## アルゴリズム
+
+初期メッシュは、極軸を巡回置換した3種類の Polar 写像を平均して作ります。
 
 格子添字を $i+j+k=N$ とし、$i\le j\le k$ の頂点を代表点にします。他の頂点は座標の置換で復元します。添字が 0 の成分は 0 に固定し、等しい添字には同じ座標成分を割り当てます。縮約後の接空間の自由度は $(N^2-1-3\mathbf{1}_{2\mid N}-2\mathbf{1}_{3\mid N})/6$ です。
 
@@ -71,7 +73,7 @@ $$
 
 ## 数値結果
 
-Python 版は $N=3,\ldots,32$ の30件すべてで、7〜10 回の受理更新で勾配の収束閾値に達しました。$N=32$ では自由度が 1,023 から 170 に減り、1,024 面を 187 代表面で扱えます。[results フォルダ](results/) には全30件の収束後の座標を、格子添字付きの `division_result_*.json` 形式で保存しています。[座標の読み込み処理](Notebooks/coordinate_fileio.py) で全頂点を厳密に復元できます。
+Python 版は $N=3,\ldots,32$ の30件すべてで、7〜10 回の受理更新で勾配の収束閾値に達しました。$N=32$ では自由度が 1,023 から 170 に減り、1,024 面を 187 代表面で扱えます。[results フォルダ](results/) の `division_result_*.json` はコンパクト形式で収束後の座標を保存しています。[座標の読み込み処理](octant_mesh_io.py) の `load_mesh_json` で全頂点を厳密に復元できます。
 
 ### 平面三角形の面積ヒートマップ
 

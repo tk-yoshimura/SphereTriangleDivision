@@ -8,7 +8,7 @@ import numpy as np
 from coordinate_fileio import load_division_result, validate_division_result
 
 
-RESULTS_DIR = Path(__file__).resolve().parents[1] / "results"
+RESULTS_DIR = Path(__file__).resolve().parents[1] / "results_high_precision"
 
 
 class CoordinateFileIoTest(unittest.TestCase):

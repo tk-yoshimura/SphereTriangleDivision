@@ -45,6 +45,25 @@ dotnet run -c Release --project SphereTriangleDivisionHP -- --n 32 --input-dir r
 
 The default output is `results_high_precision/division_result_*.json`. `--input-dir` accepts the indexed point format and the Python solver's compact JSON with `s3` symmetry.
 
+### Multiprecision C#
+
+[SphereTriangleDivisionMP](SphereTriangleDivisionMP) refines the meshes in
+`results_high_precision/` using `MultiPrecision<Pow2.N16>` (512-bit mantissa).
+The default scaled-gradient tolerance is `1e-120`. To refine two saved meshes,
+run this command from the repository root.
+
+```sh
+dotnet run -c Release --project SphereTriangleDivisionMP -- --n 16,32
+```
+
+With no `--n`, the program processes every mesh in the input directory.
+It writes converged meshes to `results_multiprecision/division_result_*.json`
+in the indexed format, with up to 150 significant digits per coordinate.
+To retain the digits when reading in Python, use
+`json.load(file, parse_float=decimal.Decimal)`.
+Use `--input-dir` and `--output-dir` to select other directories, or
+`--polar --n 16` to start from a fresh Polar mesh.
+
 ## Algorithm
 
 The initial mesh is formed by averaging three polar charts related by cyclic axis permutation.

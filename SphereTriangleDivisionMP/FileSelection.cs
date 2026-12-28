@@ -1,0 +1,40 @@
+using System.Globalization;
+
+namespace SphereTriangleDivisionMP;
+
+internal static class FileSelection {
+    public static (int N, string? InputPath)[] Select(Config config) {
+        if (config.InputDir is not string directory) {
+            return [.. config.TargetNs.Select(n => (n, (string?)null))];
+        }
+
+        var files = Directory.EnumerateFiles(directory, "*.json")
+            .Select(path => (N: ExtractN(Path.GetFileNameWithoutExtension(path)), Path: path))
+            .Where(entry => entry.N > 0).ToLookup(entry => entry.N, entry => entry.Path);
+        int[] numbers = config.TargetNs.Length > 0 ? config.TargetNs : [.. files.Select(g => g.Key).Order()];
+
+        if (numbers.Length == 0) {
+            throw new ArgumentException($"No division result files found in {directory}.");
+        }
+
+        return numbers.Select(n => {
+            string[] matches = [.. files[n]];
+            return matches.Length switch {
+                1 => (n, (string?)matches[0]),
+                0 => throw new ArgumentException($"No input file for N={n} in {directory}."),
+                _ => throw new ArgumentException($"Multiple input files for N={n} in {directory}."),
+            };
+        }).ToArray();
+    }
+
+    private static int ExtractN(string stem) {
+        const string legacy = "division_result_", compact = "octant_mesh_N", suffix = "_exact";
+
+        ReadOnlySpan<char> number = stem.StartsWith(legacy, StringComparison.Ordinal) ? stem.AsSpan(legacy.Length)
+            : stem.StartsWith(compact, StringComparison.Ordinal) && stem.EndsWith(suffix, StringComparison.Ordinal)
+                ? stem.AsSpan(compact.Length, stem.Length - compact.Length - suffix.Length)
+                : [];
+
+        return int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0;
+    }
+}

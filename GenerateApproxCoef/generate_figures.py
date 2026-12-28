@@ -1,4 +1,4 @@
-"""Evaluate rounded displacement models and write the appendix figures and tables."""
+"""Evaluate rounded displacement models and write figures and tables."""
 
 import argparse
 from dataclasses import dataclass
@@ -24,10 +24,10 @@ from octant_mesh_symmetric import _PERMS
 
 
 CORNERS = np.array(((0, 0), (1, 0), (0.5, np.sqrt(3) / 2)))
-BOUNDARY_PLOT_N = (8, 16, 32, 96, 128, 256)
-INTERIOR_PLOT_N = (16, 96, 256)
-TABLE_N = (97, 128, 160, 192)
-VALIDATION_N = range(97, 257)
+BOUNDARY_PLOT_N = (8, 16, 32, 64, 128, 256)
+INTERIOR_PLOT_N = (16, 128, 256)
+TABLE_N = (160, 192, 224)
+VALIDATION_LAST_N = 256
 ARROW_SCALE = 20
 
 
@@ -118,8 +118,7 @@ def measure(data):
 
 
 def round_for_paper(cases, boundary, interior, spec):
-    groups = np.array([-1 if case.n < 97 else (case.n-97)//40 for case in cases])
-    bands = [groups == group for group in range(-1, 4)]
+    bands = np.array_split(np.arange(len(cases)), 4)
     rounded = []
     for index, fit in enumerate((boundary, interior)):
         if index == 0:
@@ -166,7 +165,7 @@ def tex_scientific(x, digits):
     return rf"{mantissa}\times10^{{{int(exponent)}}}" if int(exponent) else mantissa
 
 
-def write_tables(doc, boundary, interior, errors, spec):
+def write_tables(doc, boundary, interior, errors, spec, training, validation):
     b, bd, bp = boundary
     c, cd, cp = interior
     def number(value, digits):
@@ -199,8 +198,8 @@ def write_tables(doc, boundary, interior, errors, spec):
          *(number(c[offset+j], cd) if j < count else "--" for count, offset in zip(sub_counts, sub_starts)))
         for j, term in enumerate(terms)
     ))
-    holdout = list(VALIDATION_N)
-    shown = sorted((set(TABLE_N) | {max(holdout)}) & errors.keys())
+    shown = sorted((set(TABLE_N) | {validation[0], validation[-1]}) & set(validation))
+    reserved = [n for n in validation if n % 4 == 0]
     for index, name, scale, places in ((0, "fourier_error_rows.tex", 1e9, 7), (1, "interior_error_rows.tex", 1e6, 4)):
         write_rows(doc, name, (
             (n, f"{scale*r:.3f}", f"{scale*m:.3f}", f"{rel:.{places}f}")
@@ -212,12 +211,15 @@ def write_tables(doc, boundary, interior, errors, spec):
         "BoundaryDigits": str(bd), "InteriorDigits": str(cd),
         "BoundaryRoundingPercent": f"{np.ceil(10000*bp)/100:.2f}",
         "InteriorRoundingPercent": f"{np.ceil(10000*cp)/100:.2f}",
-        "CheckFirst": str(min(holdout)), "CheckLast": str(max(holdout)), "CheckCount": str(len(holdout)),
-        "FitFirst": str(spec["training_first_n"]), "FitLast": str(spec["training_last_n"]),
+        "CheckFirst": str(validation[0]), "CheckLast": str(validation[-1]), "CheckCount": str(len(validation)),
+        "CheckIndependentCount": str(len(reserved)),
+        "FitFirst": str(training[0]), "FitLast": str(training[-1]), "FitCount": str(len(training)),
     }
     for index, label, places in ((0, "Boundary", 7), (1, "Interior", 4)):
-        values = [errors[n][index][2] for n in holdout]
-        independent = [errors[n][index][2] for n in holdout if n % 4 == 0]
+        values = [errors[n][index][2] for n in validation]
+        independent = [errors[n][index][2] for n in reserved]
+        fitting = [errors[n][index][2] for n in training]
+        fields[f"{label}FitMeanError"] = f"{np.mean(fitting):.{places}f}"
         fields[f"{label}MinError"] = f"{min(values):.{places}f}"
         fields[f"{label}MaxError"] = f"{max(values):.{places}f}"
         fields[f"{label}MeanError"] = f"{np.mean(values):.{places}f}"
@@ -228,7 +230,7 @@ def write_tables(doc, boundary, interior, errors, spec):
     print(fields)
 
 
-def boundary_figure(doc, samples, coefficients, errors, spec, japanese):
+def boundary_figure(doc, samples, coefficients, errors, spec, training, validation, japanese):
     fig, (left, right) = plt.subplots(1, 2, figsize=(6.55, 2.9), layout="constrained")
     colors = plt.get_cmap("tab10")(np.arange(len(BOUNDARY_PLOT_N)))
     for n, color in zip(BOUNDARY_PLOT_N, colors):
@@ -242,16 +244,11 @@ def boundary_figure(doc, samples, coefficients, errors, spec, japanese):
     y[[0, -1]] = 0
     left.plot(np.r_[x, 1-x[-2::-1]], 1000*np.r_[y, -y[-2::-1]], "k--", lw=1.1,
               label="近似式" if japanese else "Fourier fit")
-    right.axvline(96.5, color=".5", lw=.8)
-    fit = sorted(n for n in errors if n < 97)
-    tune = [n for n in VALIDATION_N if n % 4]
-    check = [n for n in VALIDATION_N if n % 4 == 0]
-    right.plot(fit, [errors[n][0][2] for n in fit], lw=1.2, color="#2b6797",
+    right.axvline(training[-1] + .5, color=".5", lw=.8)
+    right.plot(training, [errors[n][0][2] for n in training], lw=1.2, color="#2b6797",
                label="当てはめ" if japanese else "Fit")
-    right.plot(tune, [errors[n][0][2] for n in tune], lw=1.0, color="#a95034",
-               label="選択" if japanese else "Selection")
-    right.scatter(check, [errors[n][0][2] for n in check], s=4, color="#287866",
-                  label="独立確認" if japanese else "Check")
+    right.plot(validation, [errors[n][0][2] for n in validation], lw=1.0, color="#a95034",
+               label="検証" if japanese else "Verification")
     left.set(xlabel="$x=j/N$", ylabel="角度変位 (mrad)" if japanese else "Angular shift (mrad)", xlim=(0, 1))
     left.axhline(0, color=".6", lw=.6)
     right.set(xlabel="$N$", ylabel="相対RMS誤差 (%)" if japanese else "Relative RMS error (%)", yscale="log")
@@ -309,16 +306,16 @@ def interior_figure(doc, samples, cases, japanese):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("doc_dir", type=Path)
+    parser.add_argument("--coefficients", type=Path, default=Path(__file__).with_name("coefficients.json"))
     parser.add_argument("--japanese-font", type=Path)
     args = parser.parse_args()
-    raw = json.loads((Path(__file__).parent / "coefficients.json").read_text())
+    raw = json.loads(args.coefficients.read_text(encoding="utf-8"))
     training = range(raw["training_first_n"], raw["training_last_n"]+1)
     cases = {n: load_case(ROOT / "results_multiprecision" / f"division_result_{n}.json", n) for n in training}
-    holdout = {n: ROOT / "results_high_precision" / f"division_result_{n}.json" for n in VALIDATION_N}
-    cases.update({n: load_case(path, n) for n, path in holdout.items()})
-    calibration = [case for n, case in cases.items() if n < 97 or n % 4]
-    boundary, interior = round_for_paper(calibration, np.asarray(raw["boundary"], float),
+    boundary, interior = round_for_paper(list(cases.values()), np.asarray(raw["boundary"], float),
                                          np.asarray(raw["interior"], float), raw)
+    validation = range(training.stop, VALIDATION_LAST_N+1)
+    cases.update({n: load_case(ROOT / "results_high_precision" / f"division_result_{n}.json", n) for n in validation})
     selected = set(BOUNDARY_PLOT_N) | set(INTERIOR_PLOT_N)
     samples, errors = {}, {}
     for n, case in cases.items():
@@ -327,15 +324,15 @@ def main():
         if n in selected:
             samples[n] = data
 
-    write_tables(args.doc_dir, boundary, interior, errors, raw)
+    write_tables(args.doc_dir, boundary, interior, errors, raw, training, validation)
     plt.rcParams.update({"pdf.fonttype": 42, "mathtext.fontset": "dejavusans"})
-    boundary_figure(args.doc_dir, samples, boundary[0], errors, raw, japanese=False)
+    boundary_figure(args.doc_dir, samples, boundary[0], errors, raw, training, validation, japanese=False)
     interior_figure(args.doc_dir, samples, cases, japanese=False)
     if args.japanese_font:
         font_manager.fontManager.addfont(args.japanese_font)
         family = font_manager.FontProperties(fname=args.japanese_font).get_name()
         with plt.rc_context({"font.family": family}):
-            boundary_figure(args.doc_dir, samples, boundary[0], errors, raw, japanese=True)
+            boundary_figure(args.doc_dir, samples, boundary[0], errors, raw, training, validation, japanese=True)
             interior_figure(args.doc_dir, samples, cases, japanese=True)
 
 

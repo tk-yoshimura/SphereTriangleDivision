@@ -1,14 +1,14 @@
-"""Select the least complex displacement bases using the selection subdivisions."""
+"""Reproduce the original displacement basis selection."""
 
 from itertools import product
 
 import numpy as np
 
-from generate_figures import ROOT, VALIDATION_N, load_case
+from generate_figures import ROOT, load_case
 
 
 TRAIN = range(4, 97)
-SELECTION = [n for n in VALIDATION_N if n % 4]
+SELECTION = [n for n in range(97, 257) if n % 4]
 BLOCKS = (np.asarray(SELECTION) - 97) // 40
 
 

@@ -7,7 +7,7 @@ namespace GenerateApproxCoef;
 
 internal static class Program {
     private const int FirstN = 4;
-    private const int LastN = 96;
+    private const int LastN = 128;
 
     private static int Main(string[] args) {
         if (args.Length > 2 || args is ["--help"] or ["-h"]) {

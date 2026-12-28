@@ -22,11 +22,10 @@ from octant_mesh import (
     OctantMesh, Iteration, OptimizationResult, validate_mesh,
     face_areas, _area_gradients, _row_unit, _det_faces, _edges, _edge_lengths,
     _axis_orbits, _boundary_sequences, _feasible, _mesh_dimensions, _octant_topology,
-    _polar_coordinates, _AxisOrbitLayout,
+    _fix_rep_coordinates, _polar_representatives, _AxisOrbitLayout,
 )
 
 _PERMS = tuple(permutations(range(3)))
-_CYCLIC_AXES = ((0, 1, 2), (1, 2, 0), (2, 0, 1))
 
 
 def symmetry_error(mesh: OctantMesh) -> float:
@@ -40,33 +39,6 @@ def symmetry_error(mesh: OctantMesh) -> float:
 def _groups(q: np.ndarray) -> list[np.ndarray]:
     """Groups of axes with the same strictly positive integer index."""
     return [np.flatnonzero(q == i) for i in np.unique(q[q>0])]
-
-
-def _fix_rep_coordinates(raw: np.ndarray, q: np.ndarray) -> np.ndarray:
-    """Project to stabilizer and boundary subspace before spherical normalization."""
-    p = np.array(raw, dtype=float, copy=True)
-    allowed = q > 0
-    p[~allowed] = 0.0
-    fixed = np.all(~allowed | (q == q.max(axis=1, keepdims=True)), axis=1)
-    for a, b in ((0, 1), (1, 2), (0, 2)):
-        tied = ~fixed & allowed[:, a] & (q[:, a] == q[:, b])
-        mean = (p[tied, a] + p[tied, b]) / 2
-        p[tied, a] = mean
-        p[tied, b] = mean
-    # Corners, edge midpoints, and the center have fixed coordinates.
-    p[fixed] = allowed[fixed] / np.sqrt(allowed[fixed].sum(axis=1, keepdims=True))
-    p[~fixed] = _row_unit(p[~fixed])
-    return p
-
-
-def _polar_representatives(q: np.ndarray, n: int) -> np.ndarray:
-    # Exchanging the two equatorial axes complements phi and duplicates
-    # the aligned contribution. Normalization removes the common scale.
-    raw = sum(
-        _polar_coordinates(q[:, axes], n)[:, np.argsort(axes)]
-        for axes in _CYCLIC_AXES
-    )
-    return _fix_rep_coordinates(raw, q)
 
 
 def make_symmetric_octant_mesh(n: int, radius: float = 1.0) -> OctantMesh:

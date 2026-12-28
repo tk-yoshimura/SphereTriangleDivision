@@ -34,6 +34,21 @@ save_mesh_json(path, result.mesh, symmetry="s3", tolerance=0)
 
 Use `load_mesh_json` to restore the coordinates and connectivity. For plots, install `matplotlib` and `notebook` and open the [demo notebook](Notebooks/sphere_octant_division_with_area_optimizer.ipynb). Set `N_values = range(3, 33)` in the [batch notebook](Notebooks/batch_area_optimizer.ipynb) to run the benchmark range.
 
+### Direct point approximation
+
+`approximate_point` evaluates the fitted displacement for one representative
+vertex on the unit sphere. It uses NumPy and the stored coefficients from
+`GenerateApproxCoef`.
+
+```python
+from octant_mesh_approx import approximate_point
+
+x, y, z = approximate_point(1, 2, 5, 8)
+```
+
+The inputs are integers satisfying $N>0$, $0\le i\le j\le k$, and
+$i+j+k=N$. An invalid input raises `AssertionError`.
+
 ### High-precision C#
 
 [SphereTriangleDivisionHP](SphereTriangleDivisionHP) targets .NET 10 and uses `DoubleDouble` arithmetic. These commands generate fresh meshes and refine a saved mesh, respectively.

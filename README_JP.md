@@ -34,6 +34,20 @@ save_mesh_json(path, result.mesh, symmetry="s3", tolerance=0)
 
 `load_mesh_json` で座標と面の接続を復元できます。図を確認するには `matplotlib` と `notebook` をインストールし、[デモノートブック](Notebooks/sphere_octant_division_with_area_optimizer.ipynb)を開きます。[一括実行ノートブック](Notebooks/batch_area_optimizer.ipynb)で `N_values = range(3, 33)` と設定すると、ベンチマークと同じ範囲を実行できます。
 
+### 代表点の直接近似
+
+`approximate_point` は、NumPy と `GenerateApproxCoef` の保存係数を使い、
+代表点1個の単位球上の座標を反復なしで近似します。
+
+```python
+from octant_mesh_approx import approximate_point
+
+x, y, z = approximate_point(1, 2, 5, 8)
+```
+
+入力は $N>0$、$0\le i\le j\le k$、$i+j+k=N$ を満たす整数です。
+条件を満たさない入力には `AssertionError` を送出します。
+
 ### 高精度 C# 版
 
 [SphereTriangleDivisionHP](SphereTriangleDivisionHP) は .NET 10 を対象とし、`DoubleDouble` で計算します。次のコマンドでメッシュの新規生成と保存座標からの再計算をそれぞれ実行できます。

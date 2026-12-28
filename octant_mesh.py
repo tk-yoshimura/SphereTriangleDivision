@@ -134,6 +134,31 @@ def _polar_coordinates(ijk: Array, n: int) -> Array:
     return xyz
 
 
+def _fix_rep_coordinates(raw: Array, q: Array) -> Array:
+    """Project to the stabilizer and boundary subspace, then normalize."""
+    p = np.array(raw, dtype=float, copy=True)
+    allowed = q > 0
+    p[~allowed] = 0.0
+    fixed = np.all(~allowed | (q == q.max(axis=1, keepdims=True)), axis=1)
+    for a, b in ((0, 1), (1, 2), (0, 2)):
+        tied = ~fixed & allowed[:, a] & (q[:, a] == q[:, b])
+        mean = (p[tied, a] + p[tied, b]) / 2
+        p[tied, a] = mean
+        p[tied, b] = mean
+    # Corners, edge midpoints, and the center have fixed coordinates.
+    p[fixed] = allowed[fixed] / np.sqrt(allowed[fixed].sum(axis=1, keepdims=True))
+    p[~fixed] = _row_unit(p[~fixed])
+    return p
+
+
+def _polar_representatives(q: Array, n: int) -> Array:
+    """Evaluate the symmetric Polar initializer at representative lattice indices."""
+    # An equatorial-axis exchange duplicates each aligned contribution.
+    axes = ((0, 1, 2), (1, 2, 0), (2, 0, 1))
+    raw = sum(_polar_coordinates(q[:, p], n)[:, np.argsort(p)] for p in axes)
+    return _fix_rep_coordinates(raw, q)
+
+
 def _mesh_dimensions(n: int, radius: float) -> tuple[int, float]:
     if isinstance(n, (bool, np.bool_)) or not isinstance(n, (int, np.integer)) or n < 1:
         raise ValueError("n must be a positive integer")

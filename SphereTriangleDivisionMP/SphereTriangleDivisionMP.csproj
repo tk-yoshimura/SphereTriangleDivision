@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageReference Include="TYoshimura.MultiPrecision" Version="7.1.0" />
     <PackageReference Include="TYoshimura.MultiPrecision.Algebra" Version="3.0.0" />
+    <InternalsVisibleTo Include="GenerateApproxCoef" />
   </ItemGroup>
 
 </Project>

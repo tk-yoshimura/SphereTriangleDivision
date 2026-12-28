@@ -28,6 +28,15 @@ internal sealed class LeastSquares {
         }
     }
 
+    public void Merge(LeastSquares other) {
+        for (int i = 0; i < rhs.Length; i++) {
+            rhs[i] += other.rhs[i];
+            for (int j = 0; j <= i; j++) {
+                gram[i, j] += other.gram[i, j];
+            }
+        }
+    }
+
     public Real[] Solve() {
         int size = rhs.Length;
         Real[] norm = new Real[size], scaledRhs = new Real[size];

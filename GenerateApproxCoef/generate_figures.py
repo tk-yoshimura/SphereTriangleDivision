@@ -14,19 +14,21 @@ from matplotlib import font_manager, pyplot as plt
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from octant_mesh import OctantMesh, _axis_orbits, _octant_topology, validate_mesh
-from octant_mesh_symmetric import _PERMS, _fix_rep_coordinates, _polar_representatives
+from octant_mesh import (
+    OctantMesh, _axis_orbits, _fix_rep_coordinates, _octant_topology, _polar_representatives, validate_mesh,
+)
+from octant_mesh_approx import (
+    _boundary_shift as boundary_model, _interior_weights as interior_model, _plane_weights as project,
+)
+from octant_mesh_symmetric import _PERMS
 
 
 CORNERS = np.array(((0, 0), (1, 0), (0.5, np.sqrt(3) / 2)))
-BOUNDARY_PLOT_N = (8, 16, 32, 64, 128, 192)
-INTERIOR_PLOT_N = (16, 64, 192)
-TABLE_N = (65, 96, 128, 192)
+BOUNDARY_PLOT_N = (8, 16, 32, 96, 128, 256)
+INTERIOR_PLOT_N = (16, 96, 256)
+TABLE_N = (97, 128, 160, 192)
+VALIDATION_N = range(97, 257)
 ARROW_SCALE = 20
-
-
-def project(p):
-    return p / p.sum(axis=1, keepdims=True)
 
 
 def magnitude(v):
@@ -79,27 +81,11 @@ def load_case(path, n):
     return Case(n, q, _polar_representatives(q, n), p)
 
 
-def boundary_model(x, coefficients):
-    return np.sin(2 * np.pi * x[:, None] * np.arange(1, 5)) @ coefficients
-
-
-def interior_model(q, w0, coefficients):
-    x, y, z = q.T
-    s = 3 * (x*y + y*z + z*x)
-    t = 27 * x*y*z
-    invariant = np.column_stack((np.ones_like(s), s, s*s, t, t/s, s*t, t*t))
-    b, c = (invariant @ v for v in coefficients[:14].reshape(2, 7))
-    u = q * (1 - q) / s[:, None]
-    phi = q * b[:, None] + q*q * c[:, None] + u * coefficients[14] + u*u * coefficients[15]
-    weighted = w0 * np.exp(phi - phi.max(axis=1, keepdims=True))
-    return project(weighted)
-
-
-def predict(case, boundary, interior, *, check_mesh=False):
+def predict(case, boundary, interior, spec, *, check_mesh=False):
     x, edge, edge_weights = case.boundary_data()
     iq, w0, vectors, weights = case.interior_data()
-    predicted_boundary = boundary_model(x, boundary)
-    w = interior_model(iq, w0, interior)
+    predicted_boundary = boundary_model(case.n, x, boundary, spec)
+    w = interior_model(case.n, iq, w0, interior, spec)
     updated = case.initial.copy()
     # Enforce tied components exactly after floating-point evaluation.
     updated[case.inside] = _fix_rep_coordinates(w, case.q[case.inside])
@@ -131,21 +117,36 @@ def measure(data):
     return err_rms, magnitude(error).max(initial=0), 100*err_rms/ref_rms if ref_rms else np.nan
 
 
-def round_for_paper(cases, boundary, interior):
-    full = [predict(case, boundary, interior) for case in cases]
+def round_for_paper(cases, boundary, interior, spec):
+    groups = np.array([-1 if case.n < 97 else (case.n-97)//40 for case in cases])
+    bands = [groups == group for group in range(-1, 4)]
     rounded = []
     for index, fit in enumerate((boundary, interior)):
+        if index == 0:
+            data = [case.boundary_data() for case in cases]
+            def evaluate(n, record, coeffs):
+                return boundary_model(n, record[0], coeffs, spec)
+        else:
+            data = [case.interior_data() for case in cases]
+            def evaluate(n, record, coeffs):
+                q, w0, _, _ = record
+                return interior_model(n, q, w0, coeffs, spec) - w0
+        full = [evaluate(case.n, record, fit) for case, record in zip(cases, data)]
+        model_squared = []
+        for record, predicted in zip(data, full):
+            reference, weights = record[-2:]
+            model_squared.append(rms(predicted-reference, weights)**2)
+        model_squared = np.asarray(model_squared)
         for digits in range(1, 13):
             candidate = np.array([float(format(a, f".{digits}g")) for a in fit])
-            coeffs = (candidate, interior) if index == 0 else (boundary, candidate)
-            max_fraction = 0
-            for case, record in zip(cases, full):
-                _, reference, weights, original = record[index]
-                model_error = rms(original-reference, weights)
-                if model_error == 0:
-                    continue
-                revised = predict(case, *coeffs)[index][3]
-                max_fraction = max(max_fraction, rms(revised-original, weights) / model_error)
+            change_squared = np.array([
+                rms(evaluate(case.n, record, candidate)-original, record[-1])**2
+                for case, record, original in zip(cases, data, full)
+            ])
+            max_fraction = max(
+                np.sqrt(change_squared[band].sum() / model_squared[band].sum())
+                for band in bands
+            )
             if max_fraction <= .01:
                 rounded.append((candidate, digits, max_fraction))
                 break
@@ -165,40 +166,69 @@ def tex_scientific(x, digits):
     return rf"{mantissa}\times10^{{{int(exponent)}}}" if int(exponent) else mantissa
 
 
-def write_tables(doc, boundary, interior, errors):
+def write_tables(doc, boundary, interior, errors, spec):
     b, bd, bp = boundary
     c, cd, cp = interior
-    write_rows(doc, "fourier_coefficient_rows.tex", ((m, rf"\({tex_scientific(value, bd)}\)") for m, value in enumerate(b, 1)))
-    invariants = ("1", "s", "s^2", "t", "t/s", "st", "t^2")
+    def number(value, digits):
+        return rf"\({tex_scientific(value, digits)}\)"
+
+    counts = spec["boundary_counts"]
+    starts = np.cumsum([0, *counts[:-1]])
+    active = [(count, offset) for count, offset in zip(counts, starts) if count]
+    write_rows(doc, "fourier_coefficient_rows.tex", (
+        (j, *(number(b[offset+j], bd) if j < count else "--" for count, offset in active))
+        for j in range(max(counts))
+    ))
+    symbols = {
+        "s2": "s^2", "t2": "t^2", "s3": "s^3", "s2t": "s^2t", "st2": "st^2", "t3": "t^3",
+        "s4": "s^4", "s3t": "s^3t", "t2/s": "t^2/s", "(t/s)2": "(t/s)^2", "st3": "st^3",
+    }
+    invariants = spec["interior_invariants"]
+    width = len(invariants)
     write_rows(doc, "interior_coefficient_rows.tex", (
-        (ell+1, rf"\({f}\)", rf"\({tex_scientific(c[ell], cd)}\)", rf"\({tex_scientific(c[ell+7], cd)}\)")
+        (ell+1, rf"\({symbols.get(f, f)}\)", number(c[ell], cd), number(c[ell+width], cd))
         for ell, f in enumerate(invariants)
     ))
-    holdout = [n for n in errors if n > 64]
+    corner_terms = spec["interior_corner_terms"]
+    sub_counts = spec["interior_resolution_counts"]
+    sub_starts = 2*width + corner_terms + np.cumsum([0, *sub_counts[:-1]])
+    terms = (r"q_a", "q_a^2", "q_a s", "q_a^2 s", "u_a", "u_a^2", "u_a^3", "u_a^4")
+    write_rows(doc, "interior_resolution_rows.tex", (
+        (rf"\({term}\)",
+         number(c[2*width+j-4], cd) if j >= 4 else "--",
+         *(number(c[offset+j], cd) if j < count else "--" for count, offset in zip(sub_counts, sub_starts)))
+        for j, term in enumerate(terms)
+    ))
+    holdout = list(VALIDATION_N)
     shown = sorted((set(TABLE_N) | {max(holdout)}) & errors.keys())
-    for index, name, scale in ((0, "fourier_error_rows.tex", 1e6), (1, "interior_error_rows.tex", 1e4)):
+    for index, name, scale, places in ((0, "fourier_error_rows.tex", 1e9, 7), (1, "interior_error_rows.tex", 1e6, 4)):
         write_rows(doc, name, (
-            (n, f"{scale*r:.2f}", f"{scale*m:.2f}", f"{rel:.2f}")
+            (n, f"{scale*r:.3f}", f"{scale*m:.3f}", f"{rel:.{places}f}")
             for n in shown for r, m, rel in [errors[n][index]]
         ))
     fields = {
+        "BoundaryCount": str(len(b)), "InteriorCount": str(len(c)),
+        "BoundaryOrders": "(" + ",".join(str(v) for v in counts) + ")",
         "BoundaryDigits": str(bd), "InteriorDigits": str(cd),
         "BoundaryRoundingPercent": f"{np.ceil(10000*bp)/100:.2f}",
         "InteriorRoundingPercent": f"{np.ceil(10000*cp)/100:.2f}",
-        "InteriorAlpha": tex_scientific(c[14], cd), "InteriorBeta": tex_scientific(c[15], cd),
         "CheckFirst": str(min(holdout)), "CheckLast": str(max(holdout)), "CheckCount": str(len(holdout)),
+        "FitFirst": str(spec["training_first_n"]), "FitLast": str(spec["training_last_n"]),
     }
-    for index, label in enumerate(("Boundary", "Interior")):
+    for index, label, places in ((0, "Boundary", 7), (1, "Interior", 4)):
         values = [errors[n][index][2] for n in holdout]
-        fields[f"{label}MinError"] = f"{min(values):.2f}"
-        fields[f"{label}MaxError"] = f"{max(values):.2f}"
+        independent = [errors[n][index][2] for n in holdout if n % 4 == 0]
+        fields[f"{label}MinError"] = f"{min(values):.{places}f}"
+        fields[f"{label}MaxError"] = f"{max(values):.{places}f}"
+        fields[f"{label}MeanError"] = f"{np.mean(values):.{places}f}"
+        fields[f"{label}IndependentMean"] = f"{np.mean(independent):.{places}f}"
     (doc / "latex" / "approximation_summary.tex").write_text(
         "\n".join(rf"\newcommand{{\{key}}}{{{value}}}" for key, value in fields.items()) + "\n", encoding="ascii"
     )
     print(fields)
 
 
-def boundary_figure(doc, samples, coefficients, errors, japanese):
+def boundary_figure(doc, samples, coefficients, errors, spec, japanese):
     fig, (left, right) = plt.subplots(1, 2, figsize=(6.55, 2.9), layout="constrained")
     colors = plt.get_cmap("tab10")(np.arange(len(BOUNDARY_PLOT_N)))
     for n, color in zip(BOUNDARY_PLOT_N, colors):
@@ -208,15 +238,20 @@ def boundary_figure(doc, samples, coefficients, errors, japanese):
         d_full = np.r_[0, d, [0]*len(midpoint), -d[::-1], 0]
         left.plot(x_full, 1000*d_full, label=f"$N={n}$", color=color, lw=1.0)
     x = np.linspace(0, .5, 301)
-    y = boundary_model(x, coefficients)
+    y = boundary_model(spec["training_last_n"], x, coefficients, spec)
     y[[0, -1]] = 0
     left.plot(np.r_[x, 1-x[-2::-1]], 1000*np.r_[y, -y[-2::-1]], "k--", lw=1.1,
               label="近似式" if japanese else "Fourier fit")
-    right.axvline(64.5, color=".5", lw=.8)
-    for low, high, color, label in [(3, 64, "#2b6797", "当てはめ" if japanese else "Fit"),
-                                    (65, max(errors), "#a95034", "検証" if japanese else "Validation")]:
-        ns = sorted(n for n in errors if low <= n <= high)
-        right.plot(ns, [errors[n][0][2] for n in ns], lw=1.2, color=color, label=label)
+    right.axvline(96.5, color=".5", lw=.8)
+    fit = sorted(n for n in errors if n < 97)
+    tune = [n for n in VALIDATION_N if n % 4]
+    check = [n for n in VALIDATION_N if n % 4 == 0]
+    right.plot(fit, [errors[n][0][2] for n in fit], lw=1.2, color="#2b6797",
+               label="当てはめ" if japanese else "Fit")
+    right.plot(tune, [errors[n][0][2] for n in tune], lw=1.0, color="#a95034",
+               label="選択" if japanese else "Selection")
+    right.scatter(check, [errors[n][0][2] for n in check], s=4, color="#287866",
+                  label="独立確認" if japanese else "Check")
     left.set(xlabel="$x=j/N$", ylabel="角度変位 (mrad)" if japanese else "Angular shift (mrad)", xlim=(0, 1))
     left.axhline(0, color=".6", lw=.6)
     right.set(xlabel="$N$", ylabel="相対RMS誤差 (%)" if japanese else "Relative RMS error (%)", yscale="log")
@@ -279,34 +314,28 @@ def main():
     raw = json.loads((Path(__file__).parent / "coefficients.json").read_text())
     training = range(raw["training_first_n"], raw["training_last_n"]+1)
     cases = {n: load_case(ROOT / "results_multiprecision" / f"division_result_{n}.json", n) for n in training}
-    boundary, interior = round_for_paper(list(cases.values()), np.asarray(raw["boundary"], float),
-                                         np.asarray(raw["interior"], float))
-    holdout = {
-        int(path.stem.rsplit("_", 1)[1]): path
-        for path in (ROOT / "results_high_precision").glob("division_result_*.json")
-        if int(path.stem.rsplit("_", 1)[1]) > max(training)
-    }
-    if not holdout:
-        raise RuntimeError("No validation meshes")
+    holdout = {n: ROOT / "results_high_precision" / f"division_result_{n}.json" for n in VALIDATION_N}
+    cases.update({n: load_case(path, n) for n, path in holdout.items()})
+    calibration = [case for n, case in cases.items() if n < 97 or n % 4]
+    boundary, interior = round_for_paper(calibration, np.asarray(raw["boundary"], float),
+                                         np.asarray(raw["interior"], float), raw)
     selected = set(BOUNDARY_PLOT_N) | set(INTERIOR_PLOT_N)
     samples, errors = {}, {}
-    for n in sorted(cases.keys() | holdout.keys()):
-        case = cases[n] if n in cases else load_case(holdout[n], n)
-        data = predict(case, boundary[0], interior[0], check_mesh=True)
+    for n, case in cases.items():
+        data = predict(case, boundary[0], interior[0], raw, check_mesh=True)
         errors[n] = tuple(map(measure, data))
         if n in selected:
             samples[n] = data
-            cases[n] = case
 
-    write_tables(args.doc_dir, boundary, interior, errors)
+    write_tables(args.doc_dir, boundary, interior, errors, raw)
     plt.rcParams.update({"pdf.fonttype": 42, "mathtext.fontset": "dejavusans"})
-    boundary_figure(args.doc_dir, samples, boundary[0], errors, japanese=False)
+    boundary_figure(args.doc_dir, samples, boundary[0], errors, raw, japanese=False)
     interior_figure(args.doc_dir, samples, cases, japanese=False)
     if args.japanese_font:
         font_manager.fontManager.addfont(args.japanese_font)
         family = font_manager.FontProperties(fname=args.japanese_font).get_name()
         with plt.rc_context({"font.family": family}):
-            boundary_figure(args.doc_dir, samples, boundary[0], errors, japanese=True)
+            boundary_figure(args.doc_dir, samples, boundary[0], errors, raw, japanese=True)
             interior_figure(args.doc_dir, samples, cases, japanese=True)
 
 

@@ -5,10 +5,16 @@ using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 namespace GenerateApproxCoef;
 
 internal sealed class DisplacementFit {
-    public const int Harmonics = 4;
-    public const int InteriorTerms = 16;
+    public const int ResolutionScale = 16;
+    public const int InteriorCornerTerms = 4;
+    public static readonly int[] BoundaryCounts = [9, 0, 10, 8, 6];
+    public static readonly int[] InteriorResolutionCounts = [6, 6, 6, 4];
+    public static readonly string[] InteriorInvariants =
+        ["1", "s", "s2", "t", "t/s", "st", "t2", "s3", "s2t", "st2", "t3", "s4", "s3t", "t2/s", "(t/s)2", "st3"];
+    public static readonly string[] InteriorResolutionTerms = ["q", "q2", "qs", "q2s", "u", "u2"];
+    private static readonly int InteriorTerms = 2 * InteriorInvariants.Length + InteriorCornerTerms + InteriorResolutionCounts.Sum();
 
-    private readonly LeastSquares boundary = new(Harmonics);
+    private readonly LeastSquares boundary = new(BoundaryCounts.Sum());
     private readonly LeastSquares interior = new(InteriorTerms);
 
     public void AddMesh(DivisionResult saved) {
@@ -20,6 +26,8 @@ internal sealed class DisplacementFit {
             throw new InvalidOperationException($"N={n}: infeasible reference mesh.");
         }
 
+        Real h = (Real)ResolutionScale / n;
+        Real[] powers = [1, h, h*h, h*h*h, h*h*h*h];
         for (int index = 0; index < initial.Length; index++) {
             SymmetricLattice.Representative rep = lattice.Representatives[index];
             if (rep.Dimension == 0) {
@@ -29,35 +37,54 @@ internal sealed class DisplacementFit {
             (int i, int j) = rep.Key;
             int k = n - i - j;
             if (i == 0) {
-                AddBoundary(n, j, initial[index], final[index]);
+                AddBoundary(n, j, initial[index], final[index], powers);
             }
             else {
-                AddInterior(n, i, j, k, initial[index], final[index]);
+                AddInterior(n, i, j, k, initial[index], final[index], powers);
             }
         }
     }
 
     public (Real[] Boundary, Real[] Interior) Solve() => (boundary.Solve(), interior.Solve());
 
-    private void AddBoundary(int n, int j, Point p0, Point p1) {
-        Real[] row = new Real[Harmonics];
-        for (int m = 1; m <= Harmonics; m++) {
-            row[m - 1] = Real.SinPi((Real)(2 * m * j) / n);
+    public void Merge(DisplacementFit other) {
+        boundary.Merge(other.boundary);
+        interior.Merge(other.interior);
+    }
+
+    private void AddBoundary(int n, int j, Point p0, Point p1, Real[] powers) {
+        Real x = (Real)j / n, mirror = 1 - 2*x;
+        Real y = 2*mirror*mirror - 1, sine = Real.SinPi(2*x);
+        Real[] envelope = new Real[BoundaryCounts.Max()];
+        envelope[0] = sine;
+        envelope[1] = sine * y;
+        for (int k = 2; k < envelope.Length; k++) {
+            envelope[k] = 2*y*envelope[k - 1] - envelope[k - 2];
         }
+        Real[] row = [.. BoundaryCounts.SelectMany((count, r) => envelope.Take(count).Select(f => powers[r]*f))];
         Real target = Real.Atan2(p1.Y, p1.Z) - Real.Atan2(p0.Y, p0.Z);
         // Each free representative accounts for two points on the x=0 arc.
         boundary.Add(row, target, (Real)2 / (n + 1));
     }
 
-    private void AddInterior(int n, int i, int j, int k, Point p0, Point p1) {
+    private void AddInterior(int n, int i, int j, int k, Point p0, Point p1, Real[] powers) {
         Real[] q = [(Real)i / n, (Real)j / n, (Real)k / n];
         Real x = q[0], y = q[1], z = q[2];
         Real s = 3 * (x * y + y * z + z * x), t = 27 * x * y * z;
-        Real[] invariant = [1, s, s * s, t, t / s, s * t, t * t];
+        Real s2 = s*s, t2 = t*t, ts = t/s;
+        Real[] invariant = [
+            1, s, s2, t, ts, s*t, t2, s2*s, s2*t, s*t2, t2*t, s2*s2, s2*s*t,
+            t2/s, ts*ts, s*t2*t
+        ];
         Real[][] basis = new Real[3][];
         for (int axis = 0; axis < 3; axis++) {
             Real a = q[axis], sq = a * a, u = a * (1 - a) / s;
-            basis[axis] = [.. invariant.Select(f => a * f), .. invariant.Select(f => sq * f), u, u * u];
+            Real u2 = u*u;
+            Real[] correction = [a, sq, a*s, sq*s, u, u2];
+            basis[axis] = [
+                .. invariant.Select(f => a*f), .. invariant.Select(f => sq*f), u, u2, u2*u, u2*u2,
+                .. InteriorResolutionCounts.SelectMany((count, r) => correction.Take(count).Select(f => powers[r + 1]*f))
+            ];
         }
 
         Real[] w0 = PlaneWeights(p0), w1 = PlaneWeights(p1);

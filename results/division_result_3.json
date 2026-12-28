@@ -1,32 +1,24 @@
 {
-  "N": 3,
-  "points": [
-    {
-      "i": 0,
-      "j": 0,
-      "xyz": [
-        0.0,
-        0.0,
-        1.0
-      ]
-    },
-    {
-      "i": 0,
-      "j": 1,
-      "xyz": [
-        0.0,
-        0.51344753011123,
-        0.8581209902004948
-      ]
-    },
-    {
-      "i": 1,
-      "j": 1,
-      "xyz": [
-        0.5773502691896258,
-        0.5773502691896258,
-        0.5773502691896258
-      ]
-    }
+  "schema": "octant-mesh-coordinates/v1",
+  "n": 3,
+  "radius": 1.0,
+  "symmetry": "s3",
+  "omit_fixed_corners": true,
+  "initialization": "s3-polar",
+  "vertex_count": 10,
+  "representative_count": 2,
+  "tolerance_relative_to_radius": 0.0,
+  "max_relative_reconstruction_error": 0.0,
+  "coordinates": [
+    [
+      0.0,
+      0.51344753011123,
+      0.8581209902004948
+    ],
+    [
+      0.5773502691896258,
+      0.5773502691896258,
+      0.5773502691896258
+    ]
   ]
 }

@@ -163,8 +163,9 @@ internal static partial class InterpolationComparison {
         string.Equals(Path.GetFullPath(a), Path.GetFullPath(b),
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
-    private static Mesh Load(string directory, int n) {
-        string file = MeshPath(directory, n);
+    private static Mesh Load(string directory, int n) => LoadMesh(MeshPath(directory, n), n);
+
+    private static Mesh LoadMesh(string file, int n) {
         DivisionResult saved = DivisionResultJson.Load(file);
         if (saved.N != n) {
             throw new ArgumentException($"Subdivision in {file} disagrees with its filename.");

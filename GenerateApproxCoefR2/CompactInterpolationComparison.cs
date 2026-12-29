@@ -178,10 +178,12 @@ internal static partial class InterpolationComparison {
         candidate.Boundary.RelativeRmsPercent <= tolerance * reference.Boundary.RelativeRmsPercent &&
         candidate.Interior.RelativeRmsPercent <= tolerance * reference.Interior.RelativeRmsPercent;
 
-    private static SelectionMesh PrepareSelection(Mesh mesh) =>
+    private static SelectionMesh PrepareSelection(Mesh mesh) => PrepareSelectionAtDegree(mesh, CompactSpatialDegree);
+
+    private static SelectionMesh PrepareSelectionAtDegree(Mesh mesh, int degree) =>
         new(mesh.N, [.. mesh.Vertices.Select(vertex => {
             var (fx, _) = SquareInterpolation.ToField(vertex.Square, vertex.Target);
-            double[] basis = Array.ConvertAll(SquareInterpolation.SpatialBasis(vertex.Square, CompactSpatialDegree), v => (double)v);
+            double[] basis = Array.ConvertAll(SquareInterpolation.SpatialBasis(vertex.Square, degree), v => (double)v);
             return new SelectionVertex(basis, (double)vertex.Square.XFactor, (double)vertex.Square.YFactor,
                 (double)vertex.Square.V, (double)fx, (double)vertex.Target.X, SquaredNorm(vertex.Target),
                 vertex.Orbit, vertex.I == 0);

@@ -4,9 +4,11 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../SphereTriangleDivisionMP/SphereTriangleDivisionMP.csproj" />
+    <Compile Include="Program.cs;Series/*.cs" />
   </ItemGroup>
 </Project>

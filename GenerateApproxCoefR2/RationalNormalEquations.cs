@@ -3,7 +3,7 @@ using Term = GenerateApproxCoefR2.SquareNormalEquations.Term;
 
 namespace GenerateApproxCoefR2;
 
-internal sealed class RationalNormalEquations {
+internal sealed partial class RationalNormalEquations {
     private const int XGram = 0, YGram = 1, XCross = 2, YCross = 3, TargetGram = 4;
 
     internal sealed class SpatialMoments(int spatialCount) {

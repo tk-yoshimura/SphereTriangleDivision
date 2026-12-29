@@ -184,7 +184,7 @@ internal static partial class InterpolationComparison {
     }
 
     private static RationalAttempt EvaluateRational(RationalParameters point, RationalNormalEquations.PolynomialSystem system,
-                                                     SelectionMesh[] selection) {
+                                                     SelectionMesh[] selection, int spatialDegree = RationalSpatialDegree) {
         RationalField model;
         try {
             model = system.Fit(SpatialTerm.ThroughDegree(point.DenominatorDegree));
@@ -195,7 +195,7 @@ internal static partial class InterpolationComparison {
         if (model.DenominatorLowerBound(MinimumDenominator) is not double bound) {
             return new RationalAttempt("denominator_unverified");
         }
-        ModelSummary score = SummarizeModel(selection.Select(mesh => MeasureRational(mesh, [model])[0]));
+        ModelSummary score = SummarizeModel(selection.Select(mesh => MeasureRational(mesh, [model], spatialDegree)[0]));
         if (!double.IsFinite(score.All.RelativeRmsPercent)) {
             return new RationalAttempt("nonfinite_error");
         }
@@ -206,7 +206,7 @@ internal static partial class InterpolationComparison {
     private static void AddResult(string label, IEnumerable<RationalCandidate> candidates,
                                   RationalNormalEquations.SpatialMoments[] moments,
                                   Dictionary<int, RationalNormalEquations> full, HashSet<RationalCandidate> attempted,
-                                  List<RationalResult> results) {
+                                  List<RationalResult> results, int spatialDegree = RationalSpatialDegree) {
         foreach (RationalCandidate candidate in candidates) {
             if (results.Any(r => r.Candidate == candidate)) {
                 return;
@@ -215,7 +215,7 @@ internal static partial class InterpolationComparison {
                 continue;
             }
             if (!full.TryGetValue(candidate.WeightPower, out RationalNormalEquations? equations)) {
-                equations = new RationalNormalEquations(moments, FirstN, candidate.WeightPower, RationalSpatialDegree);
+                equations = new RationalNormalEquations(moments, FirstN, candidate.WeightPower, spatialDegree);
                 full.Add(candidate.WeightPower, equations);
             }
             Term[] p = SquareNormalEquations.Terms(candidate.NumeratorDegrees);
@@ -236,21 +236,21 @@ internal static partial class InterpolationComparison {
         }
     }
 
-    private static RationalNormalEquations.SpatialMoments RationalMoments(Mesh mesh) {
-        RationalNormalEquations.SpatialMoments result = new(SquareInterpolation.SpatialCount(2*RationalSpatialDegree));
+    private static RationalNormalEquations.SpatialMoments RationalMoments(Mesh mesh, int degree = RationalSpatialDegree) {
+        RationalNormalEquations.SpatialMoments result = new(SquareInterpolation.SpatialCount(2*degree));
         Real unit = (Real)1 / mesh.Vertices.Sum(v => v.Orbit);
         foreach (Vertex vertex in mesh.Vertices) {
             if (!vertex.Fixed) {
                 var (fx, fy) = SquareInterpolation.ToField(vertex.Square, vertex.Target);
-                Real[] basis = SquareInterpolation.SpatialBasis(vertex.Square, 2*RationalSpatialDegree);
+                Real[] basis = SquareInterpolation.SpatialBasis(vertex.Square, 2*degree);
                 result.Add(basis, unit*vertex.Orbit, vertex.Square.XFactor, vertex.Square.YFactor, fx, fy);
             }
         }
         return result;
     }
 
-    private static Errors[] MeasureRational(SelectionMesh mesh, RationalField[] models) {
-        var fields = models.Select(model => model.AtResolution(mesh.N, RationalSpatialDegree)).ToArray();
+    private static Errors[] MeasureRational(SelectionMesh mesh, RationalField[] models, int degree = RationalSpatialDegree) {
+        var fields = models.Select(model => model.AtResolution(mesh.N, degree)).ToArray();
         Errors[] errors = [.. models.Select(_ => new Errors())];
         for (int m = 0; m < fields.Length; m++) {
             var (x, y, d) = fields[m];

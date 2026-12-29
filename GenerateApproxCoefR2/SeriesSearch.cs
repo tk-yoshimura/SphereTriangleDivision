@@ -9,12 +9,15 @@ internal static class SeriesSearch {
         SeriesSample[] all = [.. SampleLoader.Load(options).SelectMany(mesh => VariableTransform.Transform(mesh, options.MaxOrder))];
         SeriesSample[] training = [.. all.Where(sample => !sample.IsSelection)];
         SeriesSample[] selection = [.. all.Where(sample => sample.IsSelection)];
-        if (training.Length == 0 || selection.Length == 0) {
-            throw new InvalidOperationException("The N range must provide both training and selection samples.");
+        RegressionPoints trainingPoints = VariableTransform.ForRegression(training);
+        if (trainingPoints.X.Length == 0 || trainingPoints.Y.Length == 0 || selection.Length == 0) {
+            throw new InvalidOperationException("The N range must provide training points for both directions and selection samples.");
         }
+        RegressionPoints allPoints = VariableTransform.ForRegression(all);
 
         SearchRecord record = new(options, training.Length, selection.Length);
         Console.WriteLine($"N={options.MinN}..{options.MaxN}, {all.Length} representatives. Saving stages in {record.DirectoryPath}");
+        Console.WriteLine($"Training observations: X={trainingPoints.X.Length}, Y={trainingPoints.Y.Length}.");
 
         SeriesModel? previous = null;
         int candidateCount = (options.MaxNumeratorDegree + 1)*(options.MaxDenominatorDegree + 1);
@@ -27,7 +30,7 @@ internal static class SeriesSearch {
             for (int numerator = 0; numerator <= options.MaxNumeratorDegree; numerator++) {
                 for (int denominator = 0; denominator <= options.MaxDenominatorDegree; denominator++) {
                     RationalShape shape = new(numerator, denominator);
-                    SeriesModel? model = SeriesRegression.Fit(previous, shape, training);
+                    SeriesModel? model = SeriesRegression.Fit(previous, shape, trainingPoints);
                     if (model is null || PrecisionVerification.DenominatorBounds(model) is null) {
                         continue;
                     }
@@ -49,11 +52,11 @@ internal static class SeriesSearch {
                 throw new InvalidOperationException($"No candidate passed precision verification at order {order}.");
             }
 
-            SeriesModel? full = SeriesRegression.Fit(previous, bestScore.Shape, all);
+            SeriesModel? full = SeriesRegression.Fit(previous, bestScore.Shape, allPoints);
             Real[]? bounds = full is null ? null : PrecisionVerification.DenominatorBounds(full);
             bool fixedDenominators = bounds is null;
             if (fixedDenominators) {
-                full = SeriesRegression.RefitNumerators(best, all);
+                full = SeriesRegression.RefitNumerators(best, allPoints);
                 bounds = full is null ? null : PrecisionVerification.DenominatorBounds(full);
             }
             if (full is null || bounds is null) {

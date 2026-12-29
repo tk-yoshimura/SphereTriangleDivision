@@ -15,6 +15,8 @@ internal sealed record RationalTerm(RationalShape Shape, Real[] NumeratorX, Real
     public Displacement Evaluate(ReadOnlySpan<Real> basis, Real denominator) =>
         new(Dot(NumeratorX, basis) / denominator, Dot(NumeratorY, basis) / denominator);
 
+    public Real EvaluateNumerator(ReadOnlySpan<Real> basis, bool yDirection) => Dot(yDirection ? NumeratorY : NumeratorX, basis);
+
     private static Real Dot(Real[] coefficients, ReadOnlySpan<Real> basis) {
         Real sum = Real.Zero;
         for (int i = 0; i < coefficients.Length; i++) {
@@ -34,7 +36,7 @@ internal sealed class SeriesModel(RationalTerm[] terms) {
         Displacement prediction = new(Real.Zero, Real.Zero);
         for (int order = 0; order < Terms.Length; order++) {
             RationalTerm term = Terms[order];
-            prediction += sample.ProjectTerm(term.Evaluate(basis, term.EvaluateDenominator(basis)), order);
+            prediction += sample.ScaleTerm(term.Evaluate(basis, term.EvaluateDenominator(basis)), order);
         }
         return prediction;
     }

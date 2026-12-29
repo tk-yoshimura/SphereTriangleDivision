@@ -12,8 +12,8 @@ internal static class PrecisionVerification {
     public static FitError Measure(SeriesModel model, SeriesSample[] samples) {
         Real loss = Real.Zero, signal = Real.Zero, weight = Real.Zero;
         foreach (SeriesSample sample in samples) {
-            loss += (model.Predict(sample) - sample.Target).SquareNorm;
-            signal += sample.Target.SquareNorm;
+            loss += sample.Weight*sample.ProjectDisplacement(model.Predict(sample) - sample.Target).SquareNorm;
+            signal += sample.Weight*sample.ProjectDisplacement(sample.Target).SquareNorm;
             weight += sample.Weight;
         }
         Real relative = signal > 0 ? 100*Real.Sqrt(loss / signal) : loss == 0 ? Real.Zero : Real.PositiveInfinity;

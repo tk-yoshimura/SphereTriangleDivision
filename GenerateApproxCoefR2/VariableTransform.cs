@@ -12,17 +12,23 @@ internal readonly record struct Displacement(Real X, Real Y) {
 }
 
 internal readonly record struct SeriesSample(Real U, Real V, Real[] InversePowers,
-    Real XFactor, Real XToYFactor, Real YFactor, Displacement Target, Real Weight, bool IsSelection) {
-    public Displacement ProjectTerm(Displacement value, int order) {
-        Real power = InversePowers[order];
-        return new Displacement(power*XFactor*value.X, power*(XToYFactor*value.X + YFactor*value.Y));
-    }
-}
-
-internal static class VariableTransform {
+    Real XFactor, Real YFactor, Displacement Target, Real Weight, bool IsSelection) {
     private static readonly Real invSqrt2 = 1 / Real.Sqrt(2);
     private static readonly Real invSqrt6 = 1 / Real.Sqrt(6);
 
+    public Displacement ScaleTerm(Displacement value, int order) {
+        Real power = InversePowers[order];
+        return new Displacement(power*XFactor*value.X, power*YFactor*value.Y);
+    }
+
+    public Displacement ProjectDisplacement(Displacement value) => new(value.X*invSqrt2, (value.Y + V*value.X)*invSqrt6);
+}
+
+internal readonly record struct RegressionPoint(Real U, Real V, Real[] InversePowers, Real Target, Real Weight);
+
+internal sealed record RegressionPoints(RegressionPoint[] X, RegressionPoint[] Y);
+
+internal static class VariableTransform {
     public static IEnumerable<SeriesSample> Transform(RawMesh raw, int maxOrder) {
         int n = ParseIndex(raw.N);
         if (n != raw.ExpectedN) {
@@ -48,20 +54,32 @@ internal static class VariableTransform {
             int k = n - i - j;
             int multiplicity = i == k ? 1 : i == j || j == k ? 3 : 6;
             Real weight = (Real)multiplicity / lattice.Keys.Length;
-            Real scale = Real.Sqrt(weight);
 
             Point start = Project(initial[index]);
             Point delta = Project(reference[index]) - start;
-            Real u = j == k ? Real.One : 1 + start.Y - start.Z;
-            Real v = u == 0 ? Real.Zero : i == j ? Real.One : 3*start.X/u;
-            Real xFactor = scale*u*(1 - u);
-            Real yFactor = scale*u*v*(1 - v);
-            Displacement target = new(scale*(delta.Y - delta.Z)*invSqrt2, scale*3*delta.X*invSqrt6);
+            Real u = j == 0 ? Real.Zero : j == k ? Real.One : 1 + start.Y - start.Z;
+            Real v = i == 0 ? Real.Zero : i == j ? Real.One : 3*start.X/u;
+            Real xFactor = u*(1 - u);
+            Real yFactor = u*v*(1 - v);
+            Real x = delta.Y - delta.Z;
+            Real y = 3*delta.X - v*x;
 
-            yield return new SeriesSample(u, v, inversePowers,
-                xFactor*invSqrt2, v*xFactor*invSqrt6, yFactor*invSqrt6, target, weight,
+            yield return new SeriesSample(u, v, inversePowers, xFactor, yFactor, new Displacement(x, y), weight,
                 (i + 2L*j + n) % 5 == 0);
         }
+    }
+
+    public static RegressionPoints ForRegression(SeriesSample[] samples) {
+        List<RegressionPoint> x = [], y = [];
+        foreach (SeriesSample sample in samples) {
+            if (sample.XFactor != 0) {
+                x.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, sample.Target.X / sample.XFactor, sample.Weight));
+            }
+            if (sample.YFactor != 0) {
+                y.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, sample.Target.Y / sample.YFactor, sample.Weight));
+            }
+        }
+        return new RegressionPoints([.. x], [.. y]);
     }
 
     private static DivisionResult ParseMesh(RawMesh raw, SymmetricLattice lattice) {

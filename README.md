@@ -4,6 +4,10 @@
 
 Place the vertices of a mesh with $N^2$ planar triangles on the octant $x,y,z\ge 0$ of the unit sphere ($R=1$). The Gauss–Newton solver minimizes the variance of their areas while preserving all six permutations of the Cartesian axes ($S_3$).
 
+## Report
+
+[Report](document/s3_gauss_newton.pdf)
+
 ## Run
 
 ### Python

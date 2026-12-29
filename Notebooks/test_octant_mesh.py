@@ -7,12 +7,35 @@ import unittest
 import numpy as np
 
 from octant_mesh import _polar_coordinates, area_stats, validate_mesh
+from octant_mesh_approx import approximate_point
 from octant_mesh_io import load_mesh_json, save_mesh_json
 from octant_mesh_symmetric import make_symmetric_octant_mesh, optimize_symmetric_octant, symmetry_error
 from sphere_division_algorithms import build_octant_triangle_keys
 
 
 class OctantMeshTest(unittest.TestCase):
+    def test_direct_approximation_preserves_representative_constraints(self):
+        self.assertEqual(approximate_point(0, 0, 8, 8), (0.0, 0.0, 1.0))
+        self.assertEqual(approximate_point(0, 4, 4, 8), (0.0, 1 / np.sqrt(2), 1 / np.sqrt(2)))
+        self.assertEqual(approximate_point(3, 3, 3, 9), (1 / np.sqrt(3),) * 3)
+
+        x, y, z = approximate_point(2, 2, 12, 16)
+        self.assertEqual(x, y)
+        self.assertAlmostEqual(x*x + y*y + z*z, 1.0)
+
+        for args in ((2, 1, 5, 8), (1, 2, 5, 9), (-1, 2, 7, 8), (0, 0, 0, 0), (1.0, 2, 5, 8)):
+            with self.subTest(args=args), self.assertRaises(AssertionError):
+                approximate_point(*args)
+
+    def test_direct_approximation_matches_converged_boundary_and_interior(self):
+        result = optimize_symmetric_octant(16)
+        self.assertTrue(result.converged)
+        mesh = result.mesh
+        for index in ((0, 5, 11), (1, 3, 12)):
+            with self.subTest(index=index):
+                reference = mesh.vertices[(mesh.ijk == index).all(axis=1)][0]
+                np.testing.assert_allclose(approximate_point(*index, 16), reference, atol=1e-5, rtol=0)
+
     def test_three_polar_charts_match_the_six_permutation_average(self):
         for n in (2, 8, 32):
             with self.subTest(n=n):

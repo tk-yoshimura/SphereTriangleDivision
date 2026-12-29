@@ -55,5 +55,6 @@ nugetpack.bat
 /**/*.nuspec
 /**/*.nupkg
 results_multiprecision/
+results_plus65/
 
 # Safelist

@@ -160,22 +160,18 @@ def write_rows(doc, name, rows):
     )
 
 
-def tex_scientific(x, digits):
-    mantissa, exponent = format(x, f".{digits-1}e").split("e")
-    return rf"{mantissa}\times10^{{{int(exponent)}}}" if int(exponent) else mantissa
-
-
 def write_tables(doc, boundary, interior, errors, spec, training, validation):
     b, bd, bp = boundary
     c, cd, cp = interior
     def number(value, digits):
-        return rf"\({tex_scientific(value, digits)}\)"
+        mantissa, exponent = format(value, f".{digits-1}e").split("e")
+        return f"{mantissa}e{int(exponent)}" if int(exponent) else mantissa
 
     counts = spec["boundary_counts"]
     starts = np.cumsum([0, *counts[:-1]])
     active = [(count, offset) for count, offset in zip(counts, starts) if count]
     write_rows(doc, "fourier_coefficient_rows.tex", (
-        (j, *(number(b[offset+j], bd) if j < count else "--" for count, offset in active))
+        (j, *(number(b[offset+j], bd) if j < count else "{--}" for count, offset in active))
         for j in range(max(counts))
     ))
     symbols = {
@@ -194,8 +190,8 @@ def write_tables(doc, boundary, interior, errors, spec, training, validation):
     terms = (r"q_a", "q_a^2", "q_a s", "q_a^2 s", "u_a", "u_a^2", "u_a^3", "u_a^4")
     write_rows(doc, "interior_resolution_rows.tex", (
         (rf"\({term}\)",
-         number(c[2*width+j-4], cd) if j >= 4 else "--",
-         *(number(c[offset+j], cd) if j < count else "--" for count, offset in zip(sub_counts, sub_starts)))
+         number(c[2*width+j-4], cd) if j >= 4 else "{--}",
+         *(number(c[offset+j], cd) if j < count else "{--}" for count, offset in zip(sub_counts, sub_starts)))
         for j, term in enumerate(terms)
     ))
     shown = sorted((set(TABLE_N) | {validation[0], validation[-1]}) & set(validation))

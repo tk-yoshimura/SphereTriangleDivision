@@ -53,17 +53,20 @@ internal static class SpatialBasis {
         }
     }
 
-    public static Real[] Evaluate(Real u, Real v, int degree) {
-        Real[] a = Chebyshev(2*u - 1, degree), b = Chebyshev(2*v - 1, degree);
+    public static Real[] Evaluate(Real u, Real v, int degree) =>
+        Evaluate(EvaluateAxis(u, degree), EvaluateAxis(v, degree), degree);
+
+    public static Real[] Evaluate(ReadOnlySpan<Real> u, ReadOnlySpan<Real> v, int degree) {
         Real[] values = new Real[Count(degree)];
         int index = 0;
         foreach (var (x, y) in Terms(degree)) {
-            values[index++] = a[x]*b[y];
+            values[index++] = u[x]*v[y];
         }
         return values;
     }
 
-    private static Real[] Chebyshev(Real x, int degree) {
+    public static Real[] EvaluateAxis(Real coordinate, int degree) {
+        Real x = 2*coordinate - 1;
         Real[] values = new Real[degree + 1];
         values[0] = Real.One;
         if (degree > 0) {

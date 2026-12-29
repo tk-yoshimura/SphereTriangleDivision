@@ -96,7 +96,7 @@ internal static class DivisionResultJson {
         return n;
     }
 
-    private static DivisionResult Expand(int n, Dictionary<(int, int, int), Vector<Pow2.N16>> canonical) {
+    internal static DivisionResult Expand(int n, Dictionary<(int, int, int), Vector<Pow2.N16>> canonical) {
         Vector<Pow2.N16>[,] positions = GridArrayUtil.CreateZeroFilled(n + 1, n + 1);
 
         foreach (((int i, int j, int k) key, Vector<Pow2.N16> xyz) in canonical) {
@@ -148,7 +148,7 @@ internal static class DivisionResultJson {
         }
     }
 
-    private static Vector<Pow2.N16> ApplyIndexAveraging(Vector<Pow2.N16> v, int i, int j, int k) {
+    internal static Vector<Pow2.N16> ApplyIndexAveraging(Vector<Pow2.N16> v, int i, int j, int k) {
         MultiPrecision<Pow2.N16> x = v.X, y = v.Y, z = v.Z;
 
         if (i == j && j == k) {

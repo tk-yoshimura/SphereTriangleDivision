@@ -8,7 +8,11 @@ internal static class Program {
         if (args is ["--help"] or ["-h"]) {
             Console.WriteLine("""
                 GenerateApproxCoefR2 [--input DIRECTORY] [--output DIRECTORY]
+                                     [--min-n N] [--max-n N] [--max-order ORDER]
                                      [--max-numerator-degree DEGREE] [--max-denominator-degree DEGREE]
+
+                Default N range: 4 through 128 (inclusive).
+                Default order: up to 4, limited by the number of subdivisions.
                 """);
             return 0;
         }
@@ -17,7 +21,7 @@ internal static class Program {
             SeriesSearch.Run(Parse(args));
             return 0;
         }
-        catch (Exception ex) when (ex is ArgumentException or FormatException or IOException or JsonException
+        catch (Exception ex) when (ex is ArgumentException or FormatException or IOException or InvalidDataException or JsonException
                                    or KeyNotFoundException or InvalidOperationException or OverflowException or AggregateException) {
             Console.Error.WriteLine(ex.GetBaseException().Message);
             return 1;
@@ -26,6 +30,7 @@ internal static class Program {
 
     private static SearchOptions Parse(string[] args) {
         SearchOptions options = new();
+        int? maxOrder = null;
         HashSet<string> seen = new(StringComparer.Ordinal);
         for (int i = 0; i < args.Length; i += 2) {
             string name = args[i];
@@ -33,15 +38,29 @@ internal static class Program {
                 throw new ArgumentException($"A single value is required for {name}.");
             }
             string value = args[i + 1];
+            if (name == "--max-order") {
+                maxOrder = ReadNumber(value, name, 0, int.MaxValue - 1);
+                continue;
+            }
+
             options = name switch {
                 "--input" => options with { InputDirectory = value },
                 "--output" => options with { OutputDirectory = value },
+                "--min-n" => options with { MinN = ReadNumber(value, name, 1, int.MaxValue - 1) },
+                "--max-n" => options with { MaxN = ReadNumber(value, name, 1, int.MaxValue - 1) },
                 "--max-numerator-degree" => options with { MaxNumeratorDegree = ReadNumber(value, name, 0, 20) },
                 "--max-denominator-degree" => options with { MaxDenominatorDegree = ReadNumber(value, name, 0, 12) },
                 _ => throw new ArgumentException($"Unknown option {name}."),
             };
         }
-        return options;
+        if (options.MinN > options.MaxN) {
+            throw new ArgumentException("--min-n must be less than or equal to --max-n.");
+        }
+        int availableOrder = options.MaxN - options.MinN;
+        if (maxOrder > availableOrder) {
+            throw new ArgumentException("--max-order must be smaller than the number of subdivisions.");
+        }
+        return options with { MaxOrder = maxOrder ?? Math.Min(options.MaxOrder, availableOrder) };
     }
 
     private static int ReadNumber(string value, string name, int minimum, int maximum) {
@@ -52,3 +71,12 @@ internal static class Program {
         return number;
     }
 }
+
+internal sealed record SearchOptions(
+    string InputDirectory = "results_multiprecision",
+    string OutputDirectory = "GenerateApproxCoefR2/series_search_results",
+    int MinN = 4,
+    int MaxN = 128,
+    int MaxOrder = 4,
+    int MaxNumeratorDegree = 16,
+    int MaxDenominatorDegree = 4);

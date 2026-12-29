@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="TYoshimura.MultiPrecision.CurveFitting" Version="2.0.0" />
     <ProjectReference Include="../SphereTriangleDivisionMP/SphereTriangleDivisionMP.csproj" />
     <Compile Include="Program.cs;Series/*.cs" />
   </ItemGroup>

@@ -9,7 +9,6 @@ internal static class Program {
             Console.WriteLine("""
                 GenerateApproxCoefR2 [--input DIRECTORY] [--output DIRECTORY]
                                      [--max-numerator-degree DEGREE] [--max-denominator-degree DEGREE]
-                                     [--iterations COUNT]
                 """);
             return 0;
         }
@@ -39,7 +38,6 @@ internal static class Program {
                 "--output" => options with { OutputDirectory = value },
                 "--max-numerator-degree" => options with { MaxNumeratorDegree = ReadNumber(value, name, 0, 20) },
                 "--max-denominator-degree" => options with { MaxDenominatorDegree = ReadNumber(value, name, 0, 12) },
-                "--iterations" => options with { Iterations = ReadNumber(value, name, 1, 100) },
                 _ => throw new ArgumentException($"Unknown option {name}."),
             };
         }

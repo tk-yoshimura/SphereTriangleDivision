@@ -12,11 +12,11 @@ internal static class PrecisionVerification {
     public static FitError Measure(SeriesModel model, SeriesSample[] samples) {
         Real loss = Real.Zero, signal = Real.Zero, weight = Real.Zero;
         foreach (SeriesSample sample in samples) {
-            loss += sample.Weight*sample.ProjectDisplacement(model.Predict(sample) - sample.Target).SquareNorm;
-            signal += sample.Weight*sample.ProjectDisplacement(sample.Target).SquareNorm;
+            loss += sample.Weight * sample.ProjectDisplacement(model.Predict(sample) - sample.Target).SquareNorm;
+            signal += sample.Weight * sample.ProjectDisplacement(sample.Target).SquareNorm;
             weight += sample.Weight;
         }
-        Real relative = signal > 0 ? 100*Real.Sqrt(loss / signal) : loss == 0 ? Real.Zero : Real.PositiveInfinity;
+        Real relative = signal > 0 ? 100 * Real.Sqrt(loss / signal) : loss == 0 ? Real.Zero : Real.PositiveInfinity;
         return new FitError(Real.Sqrt(loss / weight), relative);
     }
 
@@ -43,14 +43,14 @@ internal static class PrecisionVerification {
         foreach (var (a, b) in SpatialBasis.Terms(degree).Skip(1)) {
             Real c = Real.Abs(term.Denominator[index++]);
             magnitude += c;
-            du += 2*c*a*a;
-            dv += 2*c*b*b;
+            du += 2 * c * a * a;
+            dv += 2 * c * b * b;
         }
         if (!Real.IsFinite(magnitude)) {
             return null;
         }
 
-        Real slack = boundSlack*(1 + magnitude);
+        Real slack = boundSlack * (1 + magnitude);
         Real initialBound = 1 - magnitude - slack;
         if (initialBound >= MinimumDenominator) {
             return initialBound;
@@ -67,7 +67,7 @@ internal static class PrecisionVerification {
             if (center <= MinimumDenominator + slack || ++visited > 25000) {
                 return null;
             }
-            Real u = du*box.HalfU, v = dv*box.HalfV;
+            Real u = du * box.HalfU, v = dv * box.HalfV;
             Real bound = center - u - v - slack;
             if (bound >= MinimumDenominator) {
                 certified = Real.Min(certified, bound);
@@ -82,7 +82,7 @@ internal static class PrecisionVerification {
 
     private readonly record struct Box(Real U, Real V, Real HalfU, Real HalfV) {
         public Box Half(bool splitU, int sign) => splitU
-            ? new Box(U + sign*HalfU/2, V, HalfU/2, HalfV)
-            : new Box(U, V + sign*HalfV/2, HalfU, HalfV/2);
+            ? new Box(U + sign * HalfU / 2, V, HalfU / 2, HalfV)
+            : new Box(U, V + sign * HalfV / 2, HalfU, HalfV / 2);
     }
 }

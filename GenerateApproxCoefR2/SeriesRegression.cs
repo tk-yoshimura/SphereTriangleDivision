@@ -44,7 +44,7 @@ internal sealed class SeriesRegression {
 
     private SeriesModel? Fit(RationalShape[] shapes) {
         int numeratorCount = shapes.Sum(shape => shape.NumeratorTerms);
-        int count = 2*numeratorCount + (fitDenominators ? shapes.Sum(shape => shape.DenominatorTerms) : 0);
+        int count = 2 * numeratorCount + (fitDenominators ? shapes.Sum(shape => shape.DenominatorTerms) : 0);
         if (numeratorCount > xCount || numeratorCount > yCount || count > checked(xCount + yCount)) {
             return null;
         }
@@ -100,7 +100,7 @@ internal sealed class SeriesRegression {
     }
 
     // After the Chebyshev values come two numerator scales and one denominator derivative per order.
-    private int TermColumn(int order) => 2*degree + 3*order;
+    private int TermColumn(int order) => 2 * degree + 3 * order;
 
     private int[] Exponents((int U, int V) term, int? scaleColumn = null) {
         int[] exponents = new int[featureCount];
@@ -142,7 +142,7 @@ internal sealed class SeriesRegression {
                     RationalTerm term = existing[order];
                     Real q = term.EvaluateDenominator(basis);
                     Real scale = sample.InversePowers[order] / q;
-                    Real prediction = scale*term.EvaluateNumerator(basis, yDirection: direction == 1);
+                    Real prediction = scale * term.EvaluateNumerator(basis, yDirection: direction == 1);
                     int column = TermColumn(order);
                     features[column + direction][row] = scale;
                     if (fitDenominators && term.Shape.DenominatorTerms > 0) {

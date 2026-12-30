@@ -1,5 +1,5 @@
-using System.Globalization;
 using SphereTriangleDivisionMP;
+using System.Globalization;
 using Point = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N16>;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
@@ -8,7 +8,7 @@ namespace GenerateApproxCoefR2;
 internal readonly record struct Displacement(Real X, Real Y) {
     public static Displacement operator +(Displacement a, Displacement b) => new(a.X + b.X, a.Y + b.Y);
     public static Displacement operator -(Displacement a, Displacement b) => new(a.X - b.X, a.Y - b.Y);
-    public Real SquareNorm => X*X + Y*Y;
+    public Real SquareNorm => X * X + Y * Y;
 }
 
 internal readonly record struct SeriesSample(int N, int I, int J, Real U, Real V, Real[] InversePowers,
@@ -21,10 +21,10 @@ internal readonly record struct SeriesSample(int N, int I, int J, Real U, Real V
 
     public Displacement ScaleTerm(Displacement value, int order) {
         Real power = InversePowers[order];
-        return new Displacement(power*XFactor*value.X, power*YFactor*value.Y);
+        return new Displacement(power * XFactor * value.X, power * YFactor * value.Y);
     }
 
-    public Displacement ProjectDisplacement(Displacement value) => new(value.X*invSqrt2, (value.Y + V*value.X)*invSqrt6);
+    public Displacement ProjectDisplacement(Displacement value) => new(value.X * invSqrt2, (value.Y + V * value.X) * invSqrt6);
 }
 
 internal readonly record struct RegressionPoint(Real U, Real V, Real[] InversePowers, Real Target, Real Weight);
@@ -59,15 +59,15 @@ internal static class VariableTransform {
             Real weight = (Real)multiplicity / lattice.Keys.Length;
 
             Point delta = Project(reference[index]) - Project(initial[index]);
-            Real u = 2*(Real)j / n;
+            Real u = 2 * (Real)j / n;
             Real v = j == 0 ? Real.Zero : (Real)i / j;
-            Real xFactor = u*(1 - u);
-            Real yFactor = u*v*(1 - v);
+            Real xFactor = u * (1 - u);
+            Real yFactor = u * v * (1 - v);
             Real x = delta.Y - delta.Z;
-            Real y = 3*delta.X - v*x;
+            Real y = 3 * delta.X - v * x;
 
             yield return new SeriesSample(n, i, j, u, v, inversePowers, xFactor, yFactor, new Displacement(x, y), weight,
-                (i + 2L*j + n) % 5 == 0);
+                (i + 2L * j + n) % 5 == 0);
         }
     }
 

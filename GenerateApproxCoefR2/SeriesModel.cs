@@ -5,7 +5,7 @@ namespace GenerateApproxCoefR2;
 internal readonly record struct RationalShape(int NumeratorDegree, int DenominatorDegree) {
     public int NumeratorTerms => SpatialBasis.Count(NumeratorDegree);
     public int DenominatorTerms => SpatialBasis.Count(DenominatorDegree) - 1;
-    public int CoefficientCount => 2*NumeratorTerms + DenominatorTerms;
+    public int CoefficientCount => 2 * NumeratorTerms + DenominatorTerms;
     public int Degree => Math.Max(NumeratorDegree, DenominatorDegree);
 }
 
@@ -20,7 +20,7 @@ internal sealed record RationalTerm(RationalShape Shape, Real[] NumeratorX, Real
     private static Real Dot(Real[] coefficients, ReadOnlySpan<Real> basis) {
         Real sum = Real.Zero;
         for (int i = 0; i < coefficients.Length; i++) {
-            sum += coefficients[i]*basis[i];
+            sum += coefficients[i] * basis[i];
         }
         return sum;
     }
@@ -43,7 +43,7 @@ internal sealed class SeriesModel(RationalTerm[] terms) {
 }
 
 internal static class SpatialBasis {
-    public static int Count(int degree) => (degree + 1)*(degree + 2)/2;
+    public static int Count(int degree) => (degree + 1) * (degree + 2) / 2;
 
     public static IEnumerable<(int U, int V)> Terms(int degree) {
         for (int total = 0; total <= degree; total++) {
@@ -60,20 +60,20 @@ internal static class SpatialBasis {
         Real[] values = new Real[Count(degree)];
         int index = 0;
         foreach (var (x, y) in Terms(degree)) {
-            values[index++] = u[x]*v[y];
+            values[index++] = u[x] * v[y];
         }
         return values;
     }
 
     public static Real[] EvaluateAxis(Real coordinate, int degree) {
-        Real x = 2*coordinate - 1;
+        Real x = 2 * coordinate - 1;
         Real[] values = new Real[degree + 1];
         values[0] = Real.One;
         if (degree > 0) {
             values[1] = x;
         }
         for (int i = 2; i <= degree; i++) {
-            values[i] = 2*x*values[i - 1] - values[i - 2];
+            values[i] = 2 * x * values[i - 1] - values[i - 2];
         }
         return values;
     }

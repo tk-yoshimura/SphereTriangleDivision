@@ -25,7 +25,7 @@ internal static class SeriesSearch {
         Console.WriteLine($"Training observations: X={trainingPoints.X.Length}, Y={trainingPoints.Y.Length}.");
 
         SeriesModel? previous = null;
-        int candidateCount = (options.MaxNumeratorDegree + 1)*(options.MaxDenominatorDegree + 1);
+        int candidateCount = (options.MaxNumeratorDegree + 1) * (options.MaxDenominatorDegree + 1);
         int maxDegree = Math.Max(options.MaxNumeratorDegree, options.MaxDenominatorDegree);
         for (int order = 0; order <= options.MaxOrder; order++) {
             Console.WriteLine($"Order {order}: testing {candidateCount} shapes.");

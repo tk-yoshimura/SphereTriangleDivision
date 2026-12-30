@@ -6,7 +6,7 @@ namespace GenerateApproxCoefR2;
 internal readonly record struct FitError(Real Rms, Real RelativeRmsPercent);
 
 internal static class PrecisionVerification {
-    public static readonly Real MinimumDenominator = Real.One / 20;
+    public static readonly Real MinimumDenominator = Real.Point5;
     private static readonly Real boundSlack = Real.Parse("1e-11", CultureInfo.InvariantCulture);
 
     public static FitError Measure(SeriesModel model, SeriesSample[] samples) {
@@ -40,6 +40,7 @@ internal static class PrecisionVerification {
 
         Real magnitude = Real.Zero, du = Real.Zero, dv = Real.Zero;
         int index = 0;
+        // On [0,1], the shifted Chebyshev derivative satisfies |d T_a(2u-1)/du| <= 2a².
         foreach (var (a, b) in SpatialBasis.Terms(degree).Skip(1)) {
             Real c = Real.Abs(term.Denominator[index++]);
             magnitude += c;
@@ -56,33 +57,33 @@ internal static class PrecisionVerification {
             return initialBound;
         }
 
-        // |T'_a| <= a² on [-1,1], so the derivatives bound the drop from each box center.
         Stack<Box> pending = new();
-        Real half = Real.One / 2;
-        pending.Push(new Box(half, half, half, half));
+        pending.Push(new Box(MinU: Real.Zero, MaxU: Real.One, MinV: Real.Zero, MaxV: Real.One));
         int visited = 0;
         Real certified = Real.PositiveInfinity;
         while (pending.TryPop(out Box box)) {
-            Real center = term.EvaluateDenominator(SpatialBasis.Evaluate(box.U, box.V, degree));
+            Real halfU = (box.MaxU - box.MinU) / 2, halfV = (box.MaxV - box.MinV) / 2;
+            Real midU = box.MinU + halfU, midV = box.MinV + halfV;
+            Real center = term.EvaluateDenominator(SpatialBasis.Evaluate(midU, midV, degree));
             if (center <= MinimumDenominator + slack || ++visited > 25000) {
                 return null;
             }
-            Real u = du * box.HalfU, v = dv * box.HalfV;
-            Real bound = center - u - v - slack;
+            Real dropU = du * halfU, dropV = dv * halfV;
+            Real bound = center - dropU - dropV - slack;
             if (bound >= MinimumDenominator) {
                 certified = Real.Min(certified, bound);
             }
+            else if (dropU >= dropV) {
+                pending.Push(box with { MaxU = midU });
+                pending.Push(box with { MinU = midU });
+            }
             else {
-                pending.Push(box.Half(u >= v, -1));
-                pending.Push(box.Half(u >= v, 1));
+                pending.Push(box with { MaxV = midV });
+                pending.Push(box with { MinV = midV });
             }
         }
         return certified;
     }
 
-    private readonly record struct Box(Real U, Real V, Real HalfU, Real HalfV) {
-        public Box Half(bool splitU, int sign) => splitU
-            ? new Box(U + sign * HalfU / 2, V, HalfU / 2, HalfV)
-            : new Box(U, V + sign * HalfV / 2, HalfU, HalfV / 2);
-    }
+    private readonly record struct Box(Real MinU, Real MaxU, Real MinV, Real MaxV);
 }

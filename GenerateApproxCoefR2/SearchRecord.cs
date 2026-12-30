@@ -25,13 +25,21 @@ internal sealed class SearchRecord(SearchOptions options, int trainingCount, int
         }
     });
 
-    public string Save(int order, SeriesModel model, Real[] bounds, CandidateScore best,
-        List<CandidateScore> candidates, FitError fullError, bool fixedDenominators) {
+    public static void PrintCandidate(CandidateScore score, bool isBest) {
+        string marker = isBest ? " *" : string.Empty;
+        Console.WriteLine(FormattableString.Invariant(
+            $"numerator_degree={score.Shape.NumeratorDegree}, denominator_degree={score.Shape.DenominatorDegree}, inverse_n_order={score.Order}, parameters={score.CoefficientCount}, RMS={score.SelectionError.Rms:e19}{marker}"));
+    }
+
+    public string Save(SeriesModel model, Real[] bounds, CandidateScore best, List<CandidateScore> candidates,
+        FitError fullError, bool fixedDenominators) {
         var report = new {
-            Order = order,
+            best.Order,
             FirstN = options.MinN,
             LastN = options.MaxN,
+            options.MinOrder,
             options.MaxOrder,
+            options.MinNumeratorDegree,
             options.MaxNumeratorDegree,
             options.MaxDenominatorDegree,
             FitMantissaBits = Real.Bits,
@@ -42,6 +50,7 @@ internal sealed class SearchRecord(SearchOptions options, int trainingCount, int
             TrainingRepresentatives = trainingCount,
             SelectionRepresentatives = selectionCount,
             model.CoefficientCount,
+            Best = best,
             SelectionErrorBeforeRefit = best.SelectionError,
             FullFitError = fullError,
             DenominatorsFixedDuringRefit = fixedDenominators,
@@ -58,7 +67,7 @@ internal sealed class SearchRecord(SearchOptions options, int trainingCount, int
             }),
         };
 
-        return WriteFile($"stage_{order}.json", output => {
+        return WriteFile("search_result.json", output => {
             JsonSerializer.Serialize(output, report, serializer);
             output.WriteByte((byte)'\n');
         });
@@ -94,7 +103,13 @@ internal sealed class SearchRecord(SearchOptions options, int trainingCount, int
         public override Real Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
             throw new NotSupportedException();
 
-        public override void Write(Utf8JsonWriter writer, Real value, JsonSerializerOptions options) =>
-            writer.WriteRawValue(Format(value));
+        public override void Write(Utf8JsonWriter writer, Real value, JsonSerializerOptions options) {
+            if (Real.IsFinite(value)) {
+                writer.WriteRawValue(Format(value));
+            }
+            else {
+                writer.WriteNullValue();
+            }
+        }
     }
 }

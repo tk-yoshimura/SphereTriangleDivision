@@ -14,6 +14,8 @@ internal static class Program {
 
                 Default N range: 4 through 128 (inclusive).
                 Default order: up to 4, limited by the number of subdivisions.
+                The grid uses total numerator degree, total denominator degree, and inverse-N order.
+                Minimum degrees are 1, 0, and 1 respectively, with zero allowed when set as the maximum.
                 --dump-only writes the transformed samples CSV and returns before the search.
                 """);
             return 0;
@@ -83,10 +85,13 @@ internal static class Program {
 
 internal sealed record SearchOptions(
     string InputDirectory = "results_multiprecision",
-    string OutputDirectory = "GenerateApproxCoefR2/series_search_results",
+    string OutputDirectory = "results_series_search",
     int MinN = 4,
     int MaxN = 128,
     int MaxOrder = 4,
-    int MaxNumeratorDegree = 16,
-    int MaxDenominatorDegree = 4,
-    bool DumpOnly = false);
+    int MaxNumeratorDegree = 3,
+    int MaxDenominatorDegree = 3,
+    bool DumpOnly = false) {
+    public int MinNumeratorDegree => Math.Min(1, MaxNumeratorDegree);
+    public int MinOrder => Math.Min(1, MaxOrder);
+}

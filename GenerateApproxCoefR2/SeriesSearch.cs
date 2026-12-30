@@ -2,7 +2,7 @@ using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
 namespace GenerateApproxCoefR2;
 
-internal sealed record CandidateScore(RationalShape Shape, int CoefficientCount, FitError SelectionError);
+internal sealed record CandidateScore(RationalShape Shape, int Order, int CoefficientCount, FitError SelectionError);
 
 internal static class SeriesSearch {
     public static void Run(SearchOptions options) {
@@ -24,77 +24,88 @@ internal static class SeriesSearch {
 
         Console.WriteLine($"Training observations: X={trainingPoints.X.Length}, Y={trainingPoints.Y.Length}.");
 
-        SeriesModel? previous = null;
-        int candidateCount = (options.MaxNumeratorDegree + 1) * (options.MaxDenominatorDegree + 1);
-        int maxDegree = Math.Max(options.MaxNumeratorDegree, options.MaxDenominatorDegree);
-        for (int order = 0; order <= options.MaxOrder; order++) {
-            Console.WriteLine($"Order {order}: testing {candidateCount} shapes.");
-            List<CandidateScore> scores = [];
-            SeriesModel? best = null;
-            CandidateScore? bestScore = null;
-            SeriesRegression regression = new(previous, maxDegree, trainingPoints);
+        int numeratorChoices = options.MaxNumeratorDegree - options.MinNumeratorDegree + 1;
+        int denominatorChoices = options.MaxDenominatorDegree + 1;
+        int orderChoices = options.MaxOrder - options.MinOrder + 1;
+        long candidateCount = (long)numeratorChoices * denominatorChoices * orderChoices;
+        Console.WriteLine($"Grid search: {numeratorChoices} x {denominatorChoices} x {orderChoices} = {candidateCount} candidates.");
 
-            for (int numerator = 0; numerator <= options.MaxNumeratorDegree; numerator++) {
-                for (int denominator = 0; denominator <= options.MaxDenominatorDegree; denominator++) {
-                    RationalShape shape = new(numerator, denominator);
-                    SeriesModel? model = regression.Fit(shape);
+        List<CandidateScore> scores = [];
+        SeriesModel? best = null, bestPrevious = null;
+        CandidateScore? bestScore = null;
+        int maxDegree = Math.Max(options.MaxNumeratorDegree, options.MaxDenominatorDegree);
+        SeriesRegression firstTerm = new(null, maxDegree, trainingPoints);
+
+        for (int denominator = 0; denominator <= options.MaxDenominatorDegree; denominator++) {
+            for (int numerator = options.MinNumeratorDegree; numerator <= options.MaxNumeratorDegree; numerator++) {
+                RationalShape shape = new(numerator, denominator);
+                SeriesModel? previous = null;
+                for (int order = 0; order <= options.MaxOrder; order++) {
+                    SeriesModel? prefix = previous;
+                    SeriesModel? model = prefix is null ? firstTerm.Fit(shape) : SeriesRegression.Fit(prefix, shape, trainingPoints);
                     if (model is null || PrecisionVerification.DenominatorBounds(model) is null) {
+                        if (order < options.MaxOrder) {
+                            previous = SeedWithUnitDenominator(prefix, shape, trainingPoints);
+                        }
+                        continue;
+                    }
+                    previous = model;
+                    if (order < options.MinOrder) {
                         continue;
                     }
 
                     FitError error = PrecisionVerification.Measure(model, selection);
-                    if (!Real.IsFinite(error.RelativeRmsPercent)) {
+                    if (!Real.IsFinite(error.Rms)) {
                         continue;
                     }
-                    CandidateScore score = new(shape, model.CoefficientCount, error);
+                    CandidateScore score = new(shape, order, model.CoefficientCount, error);
                     scores.Add(score);
-                    if (bestScore is null || Compare(score, bestScore) < 0) {
+                    bool isBest = bestScore is null || Rank(score).CompareTo(Rank(bestScore)) < 0;
+                    if (isBest) {
                         best = model;
+                        bestPrevious = prefix;
                         bestScore = score;
                     }
+                    SearchRecord.PrintCandidate(score, isBest);
                 }
             }
-
-            if (best is null || bestScore is null) {
-                throw new InvalidOperationException($"No candidate passed precision verification at order {order}.");
-            }
-
-            SeriesModel? full = SeriesRegression.Fit(previous, bestScore.Shape, allPoints);
-            Real[]? bounds = full is null ? null : PrecisionVerification.DenominatorBounds(full);
-            bool fixedDenominators = bounds is null;
-            if (fixedDenominators) {
-                full = SeriesRegression.RefitNumerators(best, allPoints);
-                bounds = full is null ? null : PrecisionVerification.DenominatorBounds(full);
-            }
-            if (full is null || bounds is null) {
-                throw new InvalidOperationException($"The all-sample refit failed at order {order}.");
-            }
-
-            FitError fullError = PrecisionVerification.Measure(full, all);
-            if (!Real.IsFinite(fullError.RelativeRmsPercent) || !Real.IsFinite(fullError.Rms)) {
-                throw new InvalidOperationException($"The all-sample refit produced a non-finite error at order {order}.");
-            }
-
-            scores.Sort(Compare);
-            string path = record.Save(order, full, bounds, bestScore, scores, fullError, fixedDenominators);
-            Console.WriteLine(FormattableString.Invariant(
-                $"Order {order}: saved {full.CoefficientCount} coefficients, selection relative RMS {bestScore.SelectionError.RelativeRmsPercent:e7}% in {path}."));
-
-            // Keep selection samples out of the model used for the next round of candidate fitting.
-            previous = best;
         }
+
+        if (best is null || bestScore is null) {
+            throw new InvalidOperationException("No grid candidate passed precision verification.");
+        }
+
+        SeriesModel? full = SeriesRegression.Fit(bestPrevious, bestScore.Shape, allPoints);
+        Real[]? bounds = full is null ? null : PrecisionVerification.DenominatorBounds(full);
+        bool fixedDenominators = bounds is null;
+        if (fixedDenominators) {
+            full = SeriesRegression.RefitNumerators(best, allPoints);
+            bounds = full is null ? null : PrecisionVerification.DenominatorBounds(full);
+        }
+        if (full is null || bounds is null) {
+            throw new InvalidOperationException("The all-sample refit of the best grid candidate failed.");
+        }
+
+        FitError fullError = PrecisionVerification.Measure(full, all);
+        if (!Real.IsFinite(fullError.Rms)) {
+            throw new InvalidOperationException("The all-sample refit produced a non-finite error.");
+        }
+
+        scores.Sort((a, b) => Rank(a).CompareTo(Rank(b)));
+        string path = record.Save(full, bounds, bestScore, scores, fullError, fixedDenominators);
+        Console.WriteLine($"Saved {full.CoefficientCount} parameters in {path}");
     }
 
-    private static int Compare(CandidateScore a, CandidateScore b) {
-        int error = a.SelectionError.RelativeRmsPercent.CompareTo(b.SelectionError.RelativeRmsPercent);
-        if (error != 0) {
-            return error;
-        }
-        int count = a.CoefficientCount.CompareTo(b.CoefficientCount);
-        if (count != 0) {
-            return count;
-        }
-        int numerator = a.Shape.NumeratorDegree.CompareTo(b.Shape.NumeratorDegree);
-        return numerator != 0 ? numerator : a.Shape.DenominatorDegree.CompareTo(b.Shape.DenominatorDegree);
+    private static SeriesModel SeedWithUnitDenominator(SeriesModel? previous, RationalShape shape, RegressionPoints training) {
+        // A rejected prefix can still initialize the next grid point with the new denominator set to one.
+        RationalTerm added = new(shape,
+            [.. Enumerable.Repeat(Real.Zero, shape.NumeratorTerms)],
+            [.. Enumerable.Repeat(Real.Zero, shape.NumeratorTerms)],
+            [.. Enumerable.Repeat(Real.Zero, shape.DenominatorTerms)]);
+        SeriesModel seed = new(previous is null ? [added] : [.. previous.Terms, added]);
+        return SeriesRegression.RefitNumerators(seed, training) ?? seed;
     }
+
+    private static (Real Rms, int Coefficients, int NumeratorDegree, int DenominatorDegree, int Order) Rank(CandidateScore score) =>
+        (score.SelectionError.Rms, score.CoefficientCount, score.Shape.NumeratorDegree, score.Shape.DenominatorDegree, score.Order);
 }

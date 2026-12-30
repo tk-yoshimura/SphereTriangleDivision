@@ -37,16 +37,17 @@ internal sealed class Approximation(Configuration configuration, Interpolation i
     internal sealed class Evaluator(Approximation model) {
         private readonly Interpolation.Evaluator evaluator = model.Interpolation.CreateEvaluator();
         private readonly Real[] coordinates = new Real[2];
+        private readonly int numeratorCount = model.Configuration.Order + 1;
 
         public SquareDisplacement PredictQuotient(SeriesSample point) {
             coordinates[0] = 2 * MapU(point.U, model.Configuration.Warp) - 1;
             coordinates[1] = 2 * point.V - 1;
             evaluator.SetPoint(coordinates);
             Real q = evaluator.EvaluateDenominator();
-            Real deltaU = evaluator.EvaluateNumerator(0), deltaV = evaluator.EvaluateNumerator(3);
-            for (int k = 1; k < 3; k++) {
+            Real deltaU = evaluator.EvaluateNumerator(0), deltaV = evaluator.EvaluateNumerator(numeratorCount);
+            for (int k = 1; k < numeratorCount; k++) {
                 deltaU += point.InversePowers[k] * evaluator.EvaluateNumerator(k);
-                deltaV += point.InversePowers[k] * evaluator.EvaluateNumerator(k + 3);
+                deltaV += point.InversePowers[k] * evaluator.EvaluateNumerator(k + numeratorCount);
             }
             return new SquareDisplacement(deltaU / q, deltaV / q);
         }

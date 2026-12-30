@@ -6,29 +6,38 @@ namespace GenerateApproxCoefR3;
 internal enum SpaceWarp { Linear, SquareRoot, Stretch }
 internal enum FitObjective { Displacement, Quotient }
 
-internal sealed record Configuration(int D0 = 5, int D1 = 4, int D2 = 2, int Denominator = 2,
-    SpaceWarp Warp = SpaceWarp.Linear, FitObjective Objective = FitObjective.Displacement) {
-    public int[] Degrees => [D0, D1, D2];
+internal sealed record Configuration(int NumeratorDegree, int Denominator, int Order, SpaceWarp Warp, FitObjective Objective) {
+    public int[] Degrees => Order switch {
+        0 => [NumeratorDegree],
+        1 => [NumeratorDegree, FirstCorrectionDegree],
+        _ => [NumeratorDegree, FirstCorrectionDegree, Math.Clamp(NumeratorDegree - 3, 0, 2)],
+    };
     public int CoefficientCount => 2 * Degrees.Sum(SpatialBasis.Count) + SpatialBasis.Count(Denominator) - 1;
+    private int FirstCorrectionDegree => Math.Clamp(NumeratorDegree - 1, 0, 4);
 }
 
 internal sealed record RunOptions(
     string Input = "results_high_precision", string Output = "results_series_search/high_precision",
-    int MinN = 4, int MaxN = 64, int HoldoutCount = 9, bool PrepareOnly = false) {
-    public Configuration Configuration { get; init; } = new();
+    int MinN = 4, int MaxN = 64, int HoldoutCount = 9, int MaxNumeratorDegree = 7, int MaxDenominatorDegree = 2,
+    int MaxOrder = 2, SpaceWarp Warp = SpaceWarp.Linear, FitObjective Objective = FitObjective.Displacement,
+    bool PrepareOnly = false, bool DumpOnly = false) {
     public int[] ValidationN { get; init; } = [];
     public string? Csv { get; init; }
     public string[] ValidationCsv { get; init; } = [];
 
+    public int MinNumeratorDegree => Math.Min(1, MaxNumeratorDegree);
+    public int MinOrder => Math.Min(1, MaxOrder);
+
     public const string Usage = """
         GenerateApproxCoefR3 [--input DIRECTORY] [--output DIRECTORY] [--min-n N] [--max-n N]
-                             [--degrees D0,D1,D2] [--denominator-degree DEGREE]
+                             [--max-order ORDER] [--max-numerator-degree DEGREE] [--max-denominator-degree DEGREE]
                              [--holdout-count COUNT] [--validation-n N1,N2,...]
                              [--warp Linear|SquareRoot|Stretch] [--objective Displacement|Quotient]
-                             [--prepare-only]
+                             [--dump-only | --prepare-only]
 
-        Defaults: results_high_precision, N=4..64, last 9 subdivisions held out, degrees 5,4,2 and denominator 2.
-        --prepare-only loads and transforms the samples, reports equation counts and exits before fitting.
+        Defaults: results_high_precision, N=4..64, last 9 subdivisions held out, maximum degrees 7 and 2, maximum inverse-N order 2.
+        --dump-only writes the transformed sample CSV and exits before search.
+        --prepare-only reports the candidate grid and equation counts and exits before fitting.
         --csv PATH can read an already transformed table; --validation-csv PATH may be repeated.
         """;
 
@@ -38,7 +47,6 @@ internal sealed record RunOptions(
             return options with { Csv = args[0], Output = args[1], ValidationCsv = args[2..] };
         }
 
-        Configuration configuration = options.Configuration;
         List<string> validationCsv = [];
         HashSet<string> seen = new(StringComparer.Ordinal);
         for (int i = 0; i < args.Length;) {
@@ -50,43 +58,33 @@ internal sealed record RunOptions(
                 options = options with { PrepareOnly = true };
                 continue;
             }
+            if (name == "--dump-only") {
+                options = options with { DumpOnly = true };
+                continue;
+            }
             if (i == args.Length) {
                 throw new ArgumentException($"A value is required for {name}.");
             }
             string value = args[i++];
-            switch (name) {
-                case "--degrees":
-                    int[] degrees = ReadList(value, name, 0, 20);
-                    if (degrees.Length != 3) {
-                        throw new ArgumentException("Specify three numerator degrees in the order D0,D1,D2.");
-                    }
-                    configuration = configuration with { D0 = degrees[0], D1 = degrees[1], D2 = degrees[2] };
-                    break;
-                case "--denominator-degree":
-                    configuration = configuration with { Denominator = ReadInteger(value, name, 0, 12) };
-                    break;
-                case "--warp":
-                    configuration = configuration with { Warp = ReadEnum<SpaceWarp>(value, name) };
-                    break;
-                case "--objective":
-                    configuration = configuration with { Objective = ReadEnum<FitObjective>(value, name) };
-                    break;
-                case "--validation-csv":
-                    validationCsv.Add(value);
-                    break;
-                default:
-                    options = name switch {
-                        "--input" => options with { Input = value },
-                        "--output" => options with { Output = value },
-                        "--csv" => options with { Csv = value },
-                        "--min-n" => options with { MinN = ReadInteger(value, name, 1, int.MaxValue - 1) },
-                        "--max-n" => options with { MaxN = ReadInteger(value, name, 1, int.MaxValue - 1) },
-                        "--holdout-count" => options with { HoldoutCount = ReadInteger(value, name, 0, int.MaxValue) },
-                        "--validation-n" => options with { ValidationN = ReadList(value, name, 1, int.MaxValue - 1) },
-                        _ => throw new ArgumentException($"Unknown option {name}."),
-                    };
-                    break;
+            if (name == "--validation-csv") {
+                validationCsv.Add(value);
+                continue;
             }
+            options = name switch {
+                "--input" => options with { Input = value },
+                "--output" => options with { Output = value },
+                "--csv" => options with { Csv = value },
+                "--min-n" => options with { MinN = ReadInteger(value, name, 1, int.MaxValue - 1) },
+                "--max-n" => options with { MaxN = ReadInteger(value, name, 1, int.MaxValue - 1) },
+                "--max-order" => options with { MaxOrder = ReadInteger(value, name, 0, 2) },
+                "--max-numerator-degree" => options with { MaxNumeratorDegree = ReadInteger(value, name, 0, 20) },
+                "--max-denominator-degree" => options with { MaxDenominatorDegree = ReadInteger(value, name, 0, 12) },
+                "--holdout-count" => options with { HoldoutCount = ReadInteger(value, name, 0, int.MaxValue) },
+                "--validation-n" => options with { ValidationN = ReadList(value, name, 1, int.MaxValue - 1) },
+                "--warp" => options with { Warp = ReadEnum<SpaceWarp>(value, name) },
+                "--objective" => options with { Objective = ReadEnum<FitObjective>(value, name) },
+                _ => throw new ArgumentException($"Unknown option {name}."),
+            };
         }
         if (options.MinN > options.MaxN) {
             throw new ArgumentException("--min-n must be less than or equal to --max-n.");
@@ -94,7 +92,10 @@ internal sealed record RunOptions(
         if (options.Csv is not null && (seen.Contains("--min-n") || seen.Contains("--max-n"))) {
             throw new ArgumentException("The subdivision range for --csv comes from the table.");
         }
-        return options with { Configuration = configuration, ValidationCsv = [.. validationCsv] };
+        if (options.DumpOnly && options.PrepareOnly) {
+            throw new ArgumentException("Specify only one of --dump-only and --prepare-only.");
+        }
+        return options with { ValidationCsv = [.. validationCsv] };
     }
 
     private static int[] ReadList(string value, string name, int min, int max) =>

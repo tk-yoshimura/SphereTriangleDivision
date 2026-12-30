@@ -45,24 +45,36 @@ internal static class Program {
     }
 
     private static void Run(RunOptions options, RunLog log, CancellationToken cancellationToken) {
-        Configuration configuration = options.Configuration;
         log.Write($"Output directory: {log.DirectoryPath}");
-        log.Write($"Mantissa {Real.Bits} bits, degrees ({string.Join(",", configuration.Degrees)}), denominator {configuration.Denominator}, " +
-                  $"{configuration.CoefficientCount} coefficients, {configuration.Warp} warp, {configuration.Objective} objective.");
+        log.Write($"Mantissa {Real.Bits} bits, {options.Warp} warp, {options.Objective} objective.");
 
         SeriesSample[] all = options.Csv is { } csv
             ? LoadCsv(csv, log)
             : SampleData.LoadMeshes(options.Input, options.MinN, options.MaxN, log, cancellationToken).Samples;
-        int[] subdivisions = [.. all.Select(point => point.N).Distinct().Order()];
-        if (subdivisions.Length - options.HoldoutCount < 3) {
-            throw new ArgumentException("Provide at least three fitting subdivisions after reserving the holdout.");
+        if (options.DumpOnly) {
+            string samplesPath = Path.Combine(log.DirectoryPath, "transformed_samples.csv");
+            using (StreamWriter writer = File.CreateText(samplesPath)) {
+                SearchRecord.WriteSamples(writer, all);
+            }
+            log.Write($"Saved {all.Length} transformed representatives in {samplesPath}.");
+            return;
         }
-        int fittingMax = subdivisions[subdivisions.Length - options.HoldoutCount - 1];
-        Dataset training = new($"N={subdivisions[0]}..{fittingMax} fit", [.. all.Where(point => point.N <= fittingMax)]);
+
+        Configuration[] grid = [.. GridSearch.Candidates(options)];
+        int[] subdivisions = [.. all.Select(point => point.N).Distinct().Order()];
+        int minimumFitSubdivisions = options.MaxOrder + 1;
+        int minimumDevelopmentSubdivisions = minimumFitSubdivisions + (grid.Length > 1 ? 1 : 0);
+        int developmentCount = subdivisions.Length - options.HoldoutCount;
+        if (developmentCount < minimumDevelopmentSubdivisions) {
+            throw new ArgumentException($"Provide at least {minimumDevelopmentSubdivisions} subdivisions after reserving the holdout for this grid.");
+        }
+        int developmentMax = subdivisions[developmentCount - 1];
+        Dataset development = new($"N={subdivisions[0]}..{developmentMax} development",
+            [.. all.Where(point => point.N <= developmentMax)]);
         List<Dataset> validation = [];
         if (options.HoldoutCount > 0) {
             validation.Add(new Dataset($"N={subdivisions[^options.HoldoutCount]}..{subdivisions[^1]} holdout",
-                [.. all.Where(point => point.N > fittingMax)]));
+                [.. all.Where(point => point.N > developmentMax)]));
         }
         var primaryByN = all.ToLookup(point => point.N);
         HashSet<int> separateN = [];
@@ -75,14 +87,33 @@ internal static class Program {
                 AddValidation(group.Key, [.. group]);
             }
         }
-        long equations = Regression.CountEquations(training.Points, configuration.Objective);
-        int retained = training.Points.Count(VariableTransform.IsRegressionSample);
-        log.Write($"Prepared {training.Points.Length} fitting representatives, {retained} with u >= 0.025, {equations} active equations.");
+        HashSet<int> selectionN = [];
+        if (grid.Length > 1) {
+            selectionN = [.. subdivisions.Take(developmentCount).Where(n => n % 5 == 0)];
+            if (selectionN.Count == 0 || developmentCount - selectionN.Count < minimumFitSubdivisions) {
+                selectionN = [developmentMax];
+            }
+        }
+        SeriesSample[] fitting = selectionN.Count == 0 ? development.Points
+            : [.. development.Points.Where(point => !selectionN.Contains(point.N))];
+        SeriesSample[] selection = selectionN.Count == 0 ? fitting
+            : [.. development.Points.Where(point => selectionN.Contains(point.N))];
+
+        long equations = Regression.CountEquations(fitting, options.Objective);
+        int retained = fitting.Count(VariableTransform.IsRegressionSample);
+        log.Write($"Prepared {fitting.Length} fitting representatives, {retained} with u >= 0.025, {equations} active equations.");
+        if (selectionN.Count > 0) {
+            log.Write($"Prepared {selection.Length} selection representatives at N={string.Join(",", selectionN.Order())}.");
+        }
         foreach (Dataset dataset in validation) {
             log.Write($"Prepared {dataset.Name}: {dataset.Points.Length} validation representatives.");
         }
-        if (equations < configuration.CoefficientCount) {
-            throw new ArgumentException("The selected degrees require more coefficients than the number of active equations.");
+        int numeratorChoices = options.MaxNumeratorDegree - options.MinNumeratorDegree + 1;
+        int denominatorChoices = options.MaxDenominatorDegree + 1;
+        int orderChoices = options.MaxOrder - options.MinOrder + 1;
+        log.Write($"Grid search: {numeratorChoices} x {denominatorChoices} x {orderChoices} = {grid.Length} candidates.");
+        if (!grid.Any(configuration => configuration.CoefficientCount <= equations)) {
+            throw new ArgumentException("No grid candidate has enough active equations to fit its parameters.");
         }
         cancellationToken.ThrowIfCancellationRequested();
         if (options.PrepareOnly) {
@@ -90,28 +121,36 @@ internal static class Program {
             return;
         }
 
-        log.Write("Starting multiprecision QR.");
-        Approximation model = Regression.Fit(training.Points, configuration, processed => {
-            log.Write(FormattableString.Invariant($"QR equations: {processed}/{equations} ({100.0 * processed / equations:F1}%)."));
-            if (processed == equations) {
-                log.Write("Finishing the pivoted QR solve.");
+        CandidateResult best = GridSearch.Run(grid, fitting, selection, equations, log, cancellationToken);
+        Approximation model = best.Model;
+        Real bound = best.DenominatorLowerBound;
+        bool refitted = false;
+        if (selectionN.Count > 0) {
+            log.Write($"Refitting the best candidate on {development.Points.Length} development representatives.");
+            var (refit, refitBound, rejection) = GridSearch.FitAndCertify(development.Points, model.Configuration, cancellationToken);
+            if (refit is not null && refitBound is not null) {
+                model = refit;
+                bound = refitBound;
+                fitting = development.Points;
+                equations = Regression.CountEquations(fitting, options.Objective);
+                refitted = true;
             }
-        }, cancellationToken);
-        log.Write("Coefficients solved. Certifying the shared denominator over [0,1] x [0,1].");
-        Real bound = model.DenominatorLowerBound()
-            ?? throw new InvalidOperationException("The shared denominator could not be certified above the minimum on the unit square.");
+            else {
+                log.Write($"Refit rejected: {rejection} Using the certified search fit.");
+            }
+        }
         log.Write(FormattableString.Invariant($"Denominator lower bound {bound:e12}."));
 
         List<DatasetResult> results = [];
-        foreach (Dataset dataset in validation.Prepend(training)) {
+        foreach (Dataset dataset in validation.Prepend(development)) {
             log.Write($"Measuring projected error for {dataset.Name} ({dataset.Points.Length} representatives).");
             Metrics metrics = Evaluation.Measure(model, dataset.Points, cancellationToken);
             results.Add(new DatasetResult(dataset.Name, dataset.Points.Length, metrics));
             log.Write(FormattableString.Invariant($"{dataset.Name}: projected RMS {metrics.Rms:e12}, relative {metrics.RelativeRmsPercent:e6}%."));
         }
         cancellationToken.ThrowIfCancellationRequested();
-        string modelPath = SaveModel(log.DirectoryPath, model, training, equations, bound, results);
-        log.Write($"Finished. Model saved to {modelPath}.");
+        string modelPath = SaveModel(log.DirectoryPath, model, fitting, equations, bound, best, selectionN, refitted, results);
+        log.Write($"Finished with {GridSearch.Describe(model.Configuration)}. Model saved to {modelPath}.");
 
         void AddValidation(int n, SeriesSample[] points) {
             if (primaryByN.Contains(n)) {
@@ -132,8 +171,8 @@ internal static class Program {
         return samples;
     }
 
-    private static string SaveModel(string directory, Approximation model, Dataset training, long equations,
-        Real bound, List<DatasetResult> results) {
+    private static string SaveModel(string directory, Approximation model, SeriesSample[] fitting, long equations,
+        Real bound, CandidateResult best, HashSet<int> selectionN, bool refitted, List<DatasetResult> results) {
         var interpolation = model.Interpolation;
         var p = interpolation.NumeratorParameters;
         var q = interpolation.DenominatorParameters;
@@ -142,12 +181,15 @@ internal static class Program {
             [.. Enumerable.Range(0, vector.Dim).Select(index => Format(vector[index])!)];
         var export = new {
             MantissaBits = Real.Bits,
-            TrainingSubdivisions = training.Points.Select(point => point.N).Distinct().Order(),
+            TrainingSubdivisions = fitting.Select(point => point.N).Distinct().Order(),
             FittingEquations = equations,
             model.Configuration,
             Basis = "T_a(2*warp(u)-1) T_b(2*v-1)",
             BasisDegrees = interpolation.Degrees,
             DenominatorLowerBound = Format(bound),
+            SelectionSubdivisions = selectionN.Order(),
+            SearchRms = Format(best.SelectionRms),
+            Refitted = refitted,
             SharedDenominator = FormatVector(q),
             Terms = Enumerable.Range(0, degrees.Length).Select(k => new {
                 InverseNOrder = k, NumeratorDegree = degrees[k],

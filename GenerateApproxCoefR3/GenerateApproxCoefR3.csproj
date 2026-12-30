@@ -6,7 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="TYoshimura.MultiPrecision.ChebyshevInterpolation" Version="1.0.0" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../GenerateApproxCoefR2/GenerateApproxCoefR2.csproj" />
-    <ProjectReference Include="../../MultiPrecisionChebyshevInterpolation/MultiPrecisionChebyshevInterpolation/MultiPrecisionChebyshevInterpolation.csproj" />
   </ItemGroup>
 </Project>

@@ -19,13 +19,17 @@ internal sealed class SearchRecord(SearchOptions options, int trainingCount, int
 
     public string SaveSamples(SeriesSample[] samples) => WriteFile("transformed_samples.csv", output => {
         using StreamWriter writer = new(output, leaveOpen: true) { NewLine = "\r\n" };
+        WriteSamples(writer, samples);
+    });
+
+    public static void WriteSamples(TextWriter writer, IEnumerable<SeriesSample> samples) {
         writer.WriteLine(SampleHeader);
         foreach (SeriesSample sample in samples) {
             writer.Write(FormattableString.Invariant($"{sample.N},{sample.I},{sample.J},"));
             writer.Write($"{CsvNumber(sample.U)},{CsvNumber(sample.V)},{CsvNumber(sample.Target.DeltaU)},{CsvNumber(sample.Target.DeltaV)},");
             writer.WriteLine($"{CsvNumber(sample.NormalizedDeltaU)},{CsvNumber(sample.NormalizedDeltaV)}");
         }
-    });
+    }
 
     public static void PrintCandidate(CandidateScore score, bool isBest) {
         string marker = isBest ? " *" : string.Empty;

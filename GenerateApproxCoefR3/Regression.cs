@@ -20,10 +20,10 @@ internal static class Regression {
         return equations;
     }
 
-    public static Approximation Fit(SeriesSample[] points, Configuration configuration, Action<long> progress, CancellationToken cancellationToken) {
+    public static Approximation Fit(SeriesSample[] points, Configuration configuration, CancellationToken cancellationToken) {
         int[] degrees = configuration.Degrees;
         Interpolation fit = Interpolation.Fit(Observations(points, configuration, cancellationToken), dimensions: 2,
-            [.. degrees, .. degrees], configuration.Denominator, progress, cancellationToken);
+            [.. degrees, .. degrees], configuration.Denominator);
         return new Approximation(configuration, fit);
     }
 
@@ -39,29 +39,43 @@ internal static class Regression {
             }
 
             Real[] coordinates = [2 * Approximation.MapU(point.U, configuration.Warp) - 1, 2 * point.V - 1];
-            Real t = point.InversePowers[1], t2 = point.InversePowers[2], z = Real.Zero;
+            Real zero = Real.Zero;
+            int terms = configuration.Order + 1;
             if (configuration.Objective == FitObjective.Quotient) {
                 if (first) {
-                    yield return new Observation(coordinates, [Real.One, t, t2, z, z, z], point.NormalizedDeltaU!, point.Weight);
+                    yield return new Observation(coordinates, Multipliers(point.InversePowers, terms, Real.One, zero),
+                        point.NormalizedDeltaU!, point.Weight);
                 }
                 if (second) {
-                    yield return new Observation(coordinates, [z, z, z, Real.One, t, t2], point.NormalizedDeltaV!, point.Weight);
+                    yield return new Observation(coordinates, Multipliers(point.InversePowers, terms, zero, Real.One),
+                        point.NormalizedDeltaV!, point.Weight);
                 }
             }
             else {
                 // Apply the same boundary factors and projection to the linear combination as to the reference displacement.
                 if (first) {
                     Real scaleU = point.DeltaUFactor * invSqrt2;
-                    yield return new Observation(coordinates, [scaleU, t * scaleU, t2 * scaleU, z, z, z],
+                    yield return new Observation(coordinates, Multipliers(point.InversePowers, terms, scaleU, zero),
                         point.Target.DeltaU * invSqrt2, point.Weight);
                 }
                 if (second) {
                     Real scaleU = point.V * point.DeltaUFactor * invSqrt6, scaleV = point.DeltaVFactor * invSqrt6;
-                    yield return new Observation(coordinates, [scaleU, t * scaleU, t2 * scaleU, scaleV, t * scaleV, t2 * scaleV],
+                    yield return new Observation(coordinates, Multipliers(point.InversePowers, terms, scaleU, scaleV),
                         (point.Target.DeltaV + point.V * point.Target.DeltaU) * invSqrt6, point.Weight);
                 }
             }
         }
+    }
+
+    private static Real[] Multipliers(Real[] inversePowers, int count, Real scaleU, Real scaleV) {
+        Real[] multipliers = new Real[2 * count];
+        multipliers[0] = scaleU;
+        multipliers[count] = scaleV;
+        for (int k = 1; k < count; k++) {
+            multipliers[k] = inversePowers[k] * scaleU;
+            multipliers[count + k] = inversePowers[k] * scaleV;
+        }
+        return multipliers;
     }
 
     private static (bool First, bool Second) ActiveEquations(SeriesSample point, FitObjective objective) =>

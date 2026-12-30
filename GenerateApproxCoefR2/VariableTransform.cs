@@ -19,11 +19,6 @@ internal readonly record struct SeriesSample(int N, int I, int J, Real U, Real V
     public Real? NormalizedX => XFactor == 0 ? null : Target.X / XFactor;
     public Real? NormalizedY => YFactor == 0 ? null : Target.Y / YFactor;
 
-    public Displacement ScaleTerm(Displacement value, int order) {
-        Real power = InversePowers[order];
-        return new Displacement(power * XFactor * value.X, power * YFactor * value.Y);
-    }
-
     public Displacement ProjectDisplacement(Displacement value) => new(value.X * invSqrt2, (value.Y + V * value.X) * invSqrt6);
 }
 
@@ -32,6 +27,9 @@ internal readonly record struct RegressionPoint(Real U, Real V, Real[] InversePo
 internal sealed record RegressionPoints(RegressionPoint[] X, RegressionPoint[] Y);
 
 internal static class VariableTransform {
+    private const int MinimumRegressionUDenominator = 40;
+    public static readonly Real MinimumRegressionU = Real.One / MinimumRegressionUDenominator;
+
     public static IEnumerable<SeriesSample> Transform(RawMesh raw, int maxOrder) {
         int n = ParseIndex(raw.N);
         if (n != raw.ExpectedN) {
@@ -59,7 +57,7 @@ internal static class VariableTransform {
             Real weight = (Real)multiplicity / lattice.Keys.Length;
 
             Point delta = Project(reference[index]) - Project(initial[index]);
-            Real u = 2 * (Real)j / n;
+            Real u = (Real)UIndex(i, j) / n;
             Real v = j == 0 ? Real.Zero : (Real)i / j;
             Real xFactor = u * (1 - u);
             Real yFactor = u * v * (1 - v);
@@ -74,6 +72,10 @@ internal static class VariableTransform {
     public static RegressionPoints ForRegression(SeriesSample[] samples) {
         List<RegressionPoint> x = [], y = [];
         foreach (SeriesSample sample in samples) {
+            // Compare the index ratio exactly so u = 1/40 is included.
+            if (MinimumRegressionUDenominator * UIndex(sample.I, sample.J) < sample.N) {
+                continue;
+            }
             if (sample.NormalizedX is { } targetX) {
                 x.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, targetX, sample.Weight));
             }
@@ -83,6 +85,8 @@ internal static class VariableTransform {
         }
         return new RegressionPoints([.. x], [.. y]);
     }
+
+    private static long UIndex(int i, int j) => i + 2L * j;
 
     private static DivisionResult ParseMesh(RawMesh raw, SymmetricLattice lattice) {
         int n = lattice.N;

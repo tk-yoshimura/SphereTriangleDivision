@@ -6,13 +6,14 @@ namespace GenerateApproxCoefR2;
 internal readonly record struct FitError(Real Rms, Real RelativeRmsPercent);
 
 internal static class PrecisionVerification {
-    public static readonly Real MinimumDenominator = Real.Point5;
+    public static readonly Real MinimumDenominator = 0.125;
     private static readonly Real boundSlack = Real.Parse("1e-11", CultureInfo.InvariantCulture);
 
     public static FitError Measure(SeriesModel model, SeriesSample[] samples) {
         Real loss = Real.Zero, signal = Real.Zero, weight = Real.Zero;
         foreach (SeriesSample sample in samples) {
-            loss += sample.Weight * sample.ProjectDisplacement(model.Predict(sample) - sample.Target).SquareNorm;
+            Displacement residual = model.PredictDisplacement(sample) - sample.Target;
+            loss += sample.Weight * sample.ProjectDisplacement(residual).SquareNorm;
             signal += sample.Weight * sample.ProjectDisplacement(sample.Target).SquareNorm;
             weight += sample.Weight;
         }

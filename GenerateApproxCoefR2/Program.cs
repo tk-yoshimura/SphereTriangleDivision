@@ -87,10 +87,10 @@ internal sealed record SearchOptions(
     string InputDirectory = "results_multiprecision",
     string OutputDirectory = "results_series_search",
     int MinN = 4,
-    int MaxN = 128,
-    int MaxOrder = 4,
-    int MaxNumeratorDegree = 3,
-    int MaxDenominatorDegree = 3,
+    int MaxN = 32,
+    int MaxOrder = 2,
+    int MaxNumeratorDegree = 16,
+    int MaxDenominatorDegree = 0,
     bool DumpOnly = false) {
     public int MinNumeratorDegree => Math.Min(1, MaxNumeratorDegree);
     public int MinOrder => Math.Min(1, MaxOrder);

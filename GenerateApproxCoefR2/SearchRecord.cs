@@ -46,6 +46,7 @@ internal sealed class SearchRecord(SearchOptions options, int trainingCount, int
             SelectionRule = "(i + 2*j + N) % 5 == 0",
             Prediction = "sum of (1/N)^k times term k",
             SpatialBasis = "T_a(2u-1) T_b(2v-1)",
+            VariableTransform.MinimumRegressionU,
             PrecisionVerification.MinimumDenominator,
             TrainingRepresentatives = trainingCount,
             SelectionRepresentatives = selectionCount,

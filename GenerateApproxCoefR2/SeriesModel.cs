@@ -31,14 +31,16 @@ internal sealed class SeriesModel(RationalTerm[] terms) {
     public int CoefficientCount { get; } = terms.Sum(term => term.Shape.CoefficientCount);
     private readonly int degree = terms.Max(term => term.Shape.Degree);
 
-    public Displacement Predict(SeriesSample sample) {
+    public Displacement PredictDisplacement(SeriesSample sample) {
         Real[] basis = SpatialBasis.Evaluate(sample.U, sample.V, degree);
         Displacement prediction = new(Real.Zero, Real.Zero);
         for (int order = 0; order < Terms.Length; order++) {
             RationalTerm term = Terms[order];
-            prediction += sample.ScaleTerm(term.Evaluate(basis, term.EvaluateDenominator(basis)), order);
+            Displacement value = term.Evaluate(basis, term.EvaluateDenominator(basis));
+            Real power = sample.InversePowers[order];
+            prediction += new Displacement(power * value.X, power * value.Y);
         }
-        return prediction;
+        return new Displacement(sample.XFactor * prediction.X, sample.YFactor * prediction.Y);
     }
 }
 

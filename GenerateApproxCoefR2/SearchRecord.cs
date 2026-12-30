@@ -6,6 +6,8 @@ using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 namespace GenerateApproxCoefR2;
 
 internal sealed class SearchRecord(SearchOptions options, int trainingCount, int selectionCount) {
+    internal const string SampleHeader = "N,i,j,u,v,delta_u,delta_v,delta_u/(u(1-u)),delta_v/(uv(1-v))";
+
     private static readonly JsonSerializerOptions serializer = new() {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         WriteIndented = true,
@@ -17,11 +19,11 @@ internal sealed class SearchRecord(SearchOptions options, int trainingCount, int
 
     public string SaveSamples(SeriesSample[] samples) => WriteFile("transformed_samples.csv", output => {
         using StreamWriter writer = new(output, leaveOpen: true) { NewLine = "\r\n" };
-        writer.WriteLine("N,i,j,u,v,x,y,x/(u(1-u)),y/(uv(1-v))");
+        writer.WriteLine(SampleHeader);
         foreach (SeriesSample sample in samples) {
             writer.Write(FormattableString.Invariant($"{sample.N},{sample.I},{sample.J},"));
-            writer.Write($"{CsvNumber(sample.U)},{CsvNumber(sample.V)},{CsvNumber(sample.Target.X)},{CsvNumber(sample.Target.Y)},");
-            writer.WriteLine($"{CsvNumber(sample.NormalizedX)},{CsvNumber(sample.NormalizedY)}");
+            writer.Write($"{CsvNumber(sample.U)},{CsvNumber(sample.V)},{CsvNumber(sample.Target.DeltaU)},{CsvNumber(sample.Target.DeltaV)},");
+            writer.WriteLine($"{CsvNumber(sample.NormalizedDeltaU)},{CsvNumber(sample.NormalizedDeltaV)}");
         }
     });
 
@@ -61,8 +63,8 @@ internal sealed class SearchRecord(SearchOptions options, int trainingCount, int
                 term.Shape.NumeratorDegree,
                 term.Shape.DenominatorDegree,
                 DenominatorLowerBound = bounds[k],
-                FxNumerator = Coefficients(term.NumeratorX, term.Shape.NumeratorDegree),
-                FyNumerator = Coefficients(term.NumeratorY, term.Shape.NumeratorDegree),
+                DeltaUNumerator = Coefficients(term.NumeratorDeltaU, term.Shape.NumeratorDegree),
+                DeltaVNumerator = Coefficients(term.NumeratorDeltaV, term.Shape.NumeratorDegree),
                 DenominatorConstant = 1,
                 Denominator = Coefficients(term.Denominator, term.Shape.DenominatorDegree, start: 1),
             }),

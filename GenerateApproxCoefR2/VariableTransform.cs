@@ -5,26 +5,30 @@ using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
 namespace GenerateApproxCoefR2;
 
-internal readonly record struct Displacement(Real X, Real Y) {
-    public static Displacement operator +(Displacement a, Displacement b) => new(a.X + b.X, a.Y + b.Y);
-    public static Displacement operator -(Displacement a, Displacement b) => new(a.X - b.X, a.Y - b.Y);
-    public Real SquareNorm => X * X + Y * Y;
+internal readonly record struct SquareDisplacement(Real DeltaU, Real DeltaV) {
+    public static SquareDisplacement operator +(SquareDisplacement a, SquareDisplacement b) =>
+        new(a.DeltaU + b.DeltaU, a.DeltaV + b.DeltaV);
+    public static SquareDisplacement operator -(SquareDisplacement a, SquareDisplacement b) =>
+        new(a.DeltaU - b.DeltaU, a.DeltaV - b.DeltaV);
 }
 
 internal readonly record struct SeriesSample(int N, int I, int J, Real U, Real V, Real[] InversePowers,
-    Real XFactor, Real YFactor, Displacement Target, Real Weight, bool IsSelection) {
+    Real DeltaUFactor, Real DeltaVFactor, SquareDisplacement Target, Real Weight, bool IsSelection) {
     private static readonly Real invSqrt2 = 1 / Real.Sqrt(2);
     private static readonly Real invSqrt6 = 1 / Real.Sqrt(6);
 
-    public Real? NormalizedX => XFactor == 0 ? null : Target.X / XFactor;
-    public Real? NormalizedY => YFactor == 0 ? null : Target.Y / YFactor;
+    public Real? NormalizedDeltaU => DeltaUFactor == 0 ? null : Target.DeltaU / DeltaUFactor;
+    public Real? NormalizedDeltaV => DeltaVFactor == 0 ? null : Target.DeltaV / DeltaVFactor;
 
-    public Displacement ProjectDisplacement(Displacement value) => new(value.X * invSqrt2, (value.Y + V * value.X) * invSqrt6);
+    public Real ProjectedSquareNorm(SquareDisplacement value) {
+        Real x = value.DeltaU * invSqrt2, y = (value.DeltaV + V * value.DeltaU) * invSqrt6;
+        return x * x + y * y;
+    }
 }
 
 internal readonly record struct RegressionPoint(Real U, Real V, Real[] InversePowers, Real Target, Real Weight);
 
-internal sealed record RegressionPoints(RegressionPoint[] X, RegressionPoint[] Y);
+internal sealed record RegressionPoints(RegressionPoint[] DeltaU, RegressionPoint[] DeltaV);
 
 internal static class VariableTransform {
     private const int MinimumRegressionUDenominator = 40;
@@ -59,32 +63,35 @@ internal static class VariableTransform {
             Point delta = Project(reference[index]) - Project(initial[index]);
             Real u = (Real)UIndex(i, j) / n;
             Real v = j == 0 ? Real.Zero : (Real)i / j;
-            Real xFactor = u * (1 - u);
-            Real yFactor = u * v * (1 - v);
-            Real x = delta.Y - delta.Z;
-            Real y = 3 * delta.X - v * x;
+            Real deltaUFactor = u * (1 - u);
+            Real deltaVFactor = u * v * (1 - v);
+            Real deltaU = delta.Y - delta.Z;
+            Real deltaV = 3 * delta.X - v * deltaU;
 
-            yield return new SeriesSample(n, i, j, u, v, inversePowers, xFactor, yFactor, new Displacement(x, y), weight,
+            yield return new SeriesSample(n, i, j, u, v, inversePowers, deltaUFactor, deltaVFactor, new SquareDisplacement(deltaU, deltaV), weight,
                 (i + 2L * j + n) % 5 == 0);
         }
     }
 
     public static RegressionPoints ForRegression(SeriesSample[] samples) {
-        List<RegressionPoint> x = [], y = [];
+        List<RegressionPoint> deltaU = [], deltaV = [];
         foreach (SeriesSample sample in samples) {
-            // Compare the index ratio exactly so u = 1/40 is included.
-            if (MinimumRegressionUDenominator * UIndex(sample.I, sample.J) < sample.N) {
+            if (!IsRegressionSample(sample)) {
                 continue;
             }
-            if (sample.NormalizedX is { } targetX) {
-                x.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, targetX, sample.Weight));
+            if (sample.NormalizedDeltaU is { } targetU) {
+                deltaU.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, targetU, sample.Weight));
             }
-            if (sample.NormalizedY is { } targetY) {
-                y.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, targetY, sample.Weight));
+            if (sample.NormalizedDeltaV is { } targetV) {
+                deltaV.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, targetV, sample.Weight));
             }
         }
-        return new RegressionPoints([.. x], [.. y]);
+        return new RegressionPoints([.. deltaU], [.. deltaV]);
     }
+
+    // Compare the index ratio exactly so u = 1/40 is included.
+    public static bool IsRegressionSample(SeriesSample sample) =>
+        MinimumRegressionUDenominator * UIndex(sample.I, sample.J) >= sample.N;
 
     private static long UIndex(int i, int j) => i + 2L * j;
 

@@ -12,9 +12,9 @@ internal static class PrecisionVerification {
     public static FitError Measure(SeriesModel model, SeriesSample[] samples) {
         Real loss = Real.Zero, signal = Real.Zero, weight = Real.Zero;
         foreach (SeriesSample sample in samples) {
-            Displacement residual = model.PredictDisplacement(sample) - sample.Target;
-            loss += sample.Weight * sample.ProjectDisplacement(residual).SquareNorm;
-            signal += sample.Weight * sample.ProjectDisplacement(sample.Target).SquareNorm;
+            SquareDisplacement residual = model.PredictDisplacement(sample) - sample.Target;
+            loss += sample.Weight * sample.ProjectedSquareNorm(residual);
+            signal += sample.Weight * sample.ProjectedSquareNorm(sample.Target);
             weight += sample.Weight;
         }
         Real relative = signal > 0 ? 100 * Real.Sqrt(loss / signal) : loss == 0 ? Real.Zero : Real.PositiveInfinity;
@@ -33,17 +33,17 @@ internal static class PrecisionVerification {
         return bounds;
     }
 
-    private static Real? LowerBound(RationalTerm term) {
-        int degree = term.Shape.DenominatorDegree;
-        if (degree == 0) {
-            return Real.One;
-        }
+    private static Real? LowerBound(RationalTerm term) => term.Shape.DenominatorDegree == 0 ? Real.One : DenominatorLowerBound(
+        SpatialBasis.Terms(term.Shape.DenominatorDegree).Skip(1)
+            .Select((degrees, index) => (degrees.U, degrees.V, term.Denominator[index])),
+        (u, v) => term.EvaluateDenominator(SpatialBasis.Evaluate(u, v, term.Shape.DenominatorDegree)));
 
+    public static Real? DenominatorLowerBound(IEnumerable<(int U, int V, Real Coefficient)> nonconstantTerms,
+        Func<Real, Real, Real> evaluate) {
         Real magnitude = Real.Zero, du = Real.Zero, dv = Real.Zero;
-        int index = 0;
         // On [0,1], the shifted Chebyshev derivative satisfies |d T_a(2u-1)/du| <= 2a².
-        foreach (var (a, b) in SpatialBasis.Terms(degree).Skip(1)) {
-            Real c = Real.Abs(term.Denominator[index++]);
+        foreach (var (a, b, coefficient) in nonconstantTerms) {
+            Real c = Real.Abs(coefficient);
             magnitude += c;
             du += 2 * c * a * a;
             dv += 2 * c * b * b;
@@ -65,7 +65,7 @@ internal static class PrecisionVerification {
         while (pending.TryPop(out Box box)) {
             Real halfU = (box.MaxU - box.MinU) / 2, halfV = (box.MaxV - box.MinV) / 2;
             Real midU = box.MinU + halfU, midV = box.MinV + halfV;
-            Real center = term.EvaluateDenominator(SpatialBasis.Evaluate(midU, midV, degree));
+            Real center = evaluate(midU, midV);
             if (center <= MinimumDenominator + slack || ++visited > 25000) {
                 return null;
             }

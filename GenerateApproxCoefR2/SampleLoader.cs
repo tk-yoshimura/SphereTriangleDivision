@@ -9,10 +9,11 @@ internal sealed record RawMesh(string Path, int ExpectedN, string N, RawSample[]
 internal static class SampleLoader {
     public static IEnumerable<RawMesh> Load(SearchOptions options) {
         for (int n = options.MinN; n <= options.MaxN; n++) {
-            string path = Path.Combine(options.InputDirectory, $"division_result_{n}.json");
-            yield return Read(path, n);
+            yield return Load(options.InputDirectory, n);
         }
     }
+
+    public static RawMesh Load(string directory, int n) => Read(Path.Combine(directory, $"division_result_{n}.json"), n);
 
     private static RawMesh Read(string path, int expectedN) {
         using FileStream input = File.OpenRead(path);

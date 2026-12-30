@@ -9,13 +9,14 @@ internal readonly record struct RationalShape(int NumeratorDegree, int Denominat
     public int Degree => Math.Max(NumeratorDegree, DenominatorDegree);
 }
 
-internal sealed record RationalTerm(RationalShape Shape, Real[] NumeratorX, Real[] NumeratorY, Real[] Denominator) {
+internal sealed record RationalTerm(RationalShape Shape, Real[] NumeratorDeltaU, Real[] NumeratorDeltaV, Real[] Denominator) {
     public Real EvaluateDenominator(ReadOnlySpan<Real> basis) => 1 + Dot(Denominator, basis[1..]);
 
-    public Displacement Evaluate(ReadOnlySpan<Real> basis, Real denominator) =>
-        new(Dot(NumeratorX, basis) / denominator, Dot(NumeratorY, basis) / denominator);
+    public SquareDisplacement Evaluate(ReadOnlySpan<Real> basis, Real denominator) =>
+        new(Dot(NumeratorDeltaU, basis) / denominator, Dot(NumeratorDeltaV, basis) / denominator);
 
-    public Real EvaluateNumerator(ReadOnlySpan<Real> basis, bool yDirection) => Dot(yDirection ? NumeratorY : NumeratorX, basis);
+    public Real EvaluateNumerator(ReadOnlySpan<Real> basis, bool deltaVDirection) =>
+        Dot(deltaVDirection ? NumeratorDeltaV : NumeratorDeltaU, basis);
 
     private static Real Dot(Real[] coefficients, ReadOnlySpan<Real> basis) {
         Real sum = Real.Zero;
@@ -31,16 +32,16 @@ internal sealed class SeriesModel(RationalTerm[] terms) {
     public int CoefficientCount { get; } = terms.Sum(term => term.Shape.CoefficientCount);
     private readonly int degree = terms.Max(term => term.Shape.Degree);
 
-    public Displacement PredictDisplacement(SeriesSample sample) {
+    public SquareDisplacement PredictDisplacement(SeriesSample sample) {
         Real[] basis = SpatialBasis.Evaluate(sample.U, sample.V, degree);
-        Displacement prediction = new(Real.Zero, Real.Zero);
+        SquareDisplacement prediction = new(Real.Zero, Real.Zero);
         for (int order = 0; order < Terms.Length; order++) {
             RationalTerm term = Terms[order];
-            Displacement value = term.Evaluate(basis, term.EvaluateDenominator(basis));
+            SquareDisplacement value = term.Evaluate(basis, term.EvaluateDenominator(basis));
             Real power = sample.InversePowers[order];
-            prediction += new Displacement(power * value.X, power * value.Y);
+            prediction += new SquareDisplacement(power * value.DeltaU, power * value.DeltaV);
         }
-        return new Displacement(sample.XFactor * prediction.X, sample.YFactor * prediction.Y);
+        return new SquareDisplacement(sample.DeltaUFactor * prediction.DeltaU, sample.DeltaVFactor * prediction.DeltaV);
     }
 }
 

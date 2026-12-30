@@ -17,12 +17,12 @@ internal static class SeriesSearch {
         }
 
         RegressionPoints trainingPoints = VariableTransform.ForRegression(training);
-        if (trainingPoints.X.Length == 0 || trainingPoints.Y.Length == 0 || selection.Length == 0) {
+        if (trainingPoints.DeltaU.Length == 0 || trainingPoints.DeltaV.Length == 0 || selection.Length == 0) {
             throw new InvalidOperationException("The N range must provide training points for both directions and selection samples.");
         }
         RegressionPoints allPoints = VariableTransform.ForRegression(all);
 
-        Console.WriteLine($"Training observations: X={trainingPoints.X.Length}, Y={trainingPoints.Y.Length}.");
+        Console.WriteLine($"Training observations: delta_u={trainingPoints.DeltaU.Length}, delta_v={trainingPoints.DeltaV.Length}.");
 
         int numeratorChoices = options.MaxNumeratorDegree - options.MinNumeratorDegree + 1;
         int denominatorChoices = options.MaxDenominatorDegree + 1;

@@ -9,7 +9,7 @@ internal sealed class SeriesRegression {
     private readonly RationalTerm[] existing;
     private readonly RationalShape[] existingShapes;
     private readonly bool fitDenominators;
-    private readonly int degree, featureCount, xCount, yCount;
+    private readonly int degree, featureCount, deltaUCount, deltaVCount;
     private readonly Lazy<SumTable<Pow2.N16>> sumTable;
 
     public SeriesRegression(SeriesModel? previous, int maxAddedDegree, RegressionPoints samples)
@@ -22,8 +22,8 @@ internal sealed class SeriesRegression {
         int existingDegree = existingShapes.Length == 0 ? 0 : existingShapes.Max(shape => shape.Degree);
         degree = Math.Max(maxAddedDegree, existingDegree);
         featureCount = TermColumn(existing.Length + (fitDenominators ? 1 : 0));
-        xCount = samples.X.Length;
-        yCount = samples.Y.Length;
+        deltaUCount = samples.DeltaU.Length;
+        deltaVCount = samples.DeltaV.Length;
         sumTable = new(() => CreateSumTable(samples, existingDegree));
     }
 
@@ -45,7 +45,7 @@ internal sealed class SeriesRegression {
     private SeriesModel? Fit(RationalShape[] shapes) {
         int numeratorCount = shapes.Sum(shape => shape.NumeratorTerms);
         int count = 2 * numeratorCount + (fitDenominators ? shapes.Sum(shape => shape.DenominatorTerms) : 0);
-        if (numeratorCount > xCount || numeratorCount > yCount || count > checked(xCount + yCount)) {
+        if (numeratorCount > deltaUCount || numeratorCount > deltaVCount || count > checked(deltaUCount + deltaVCount)) {
             return null;
         }
 
@@ -82,11 +82,11 @@ internal sealed class SeriesRegression {
         for (int order = 0; order < shapes.Length; order++) {
             RationalShape shape = shapes[order];
             RationalTerm? prior = order < existing.Length ? existing[order] : null;
-            Real[] x = ReadCoefficients(shape.NumeratorTerms, prior?.NumeratorX);
-            Real[] y = ReadCoefficients(shape.NumeratorTerms, prior?.NumeratorY);
+            Real[] deltaU = ReadCoefficients(shape.NumeratorTerms, prior?.NumeratorDeltaU);
+            Real[] deltaV = ReadCoefficients(shape.NumeratorTerms, prior?.NumeratorDeltaV);
             Real[] q = prior is null ? newestDenominator : fitDenominators
                 ? ReadCoefficients(shape.DenominatorTerms, prior.Denominator) : prior.Denominator;
-            terms[order] = new RationalTerm(shape, x, y, q);
+            terms[order] = new RationalTerm(shape, deltaU, deltaV, q);
         }
         return new SeriesModel(terms);
 
@@ -117,11 +117,11 @@ internal sealed class SeriesRegression {
     }
 
     private SumTable<Pow2.N16> CreateSumTable(RegressionPoints samples, int existingDegree) {
-        int observations = checked(xCount + yCount);
+        int observations = checked(deltaUCount + deltaVCount);
         Vector[] features = [.. Enumerable.Range(0, featureCount).Select(_ => Vector.Zero(observations))];
         Vector targets = Vector.Zero(observations), weights = Vector.Zero(observations);
-        AddRows(samples.X, direction: 0, firstRow: 0);
-        AddRows(samples.Y, direction: 1, firstRow: xCount);
+        AddRows(samples.DeltaU, direction: 0, firstRow: 0);
+        AddRows(samples.DeltaV, direction: 1, firstRow: deltaUCount);
 
         // The default weights let both kinds of fit reuse the same cached moments.
         return new SumTable<Pow2.N16>(features, targets) { W = weights };
@@ -142,7 +142,7 @@ internal sealed class SeriesRegression {
                     RationalTerm term = existing[order];
                     Real q = term.EvaluateDenominator(basis);
                     Real scale = sample.InversePowers[order] / q;
-                    Real prediction = scale * term.EvaluateNumerator(basis, yDirection: direction == 1);
+                    Real prediction = scale * term.EvaluateNumerator(basis, deltaVDirection: direction == 1);
                     int column = TermColumn(order);
                     features[column + direction][row] = scale;
                     if (fitDenominators && term.Shape.DenominatorTerms > 0) {

@@ -9,28 +9,35 @@ internal static class SeriesSearch {
         SeriesSample[] all = [.. SampleLoader.Load(options).SelectMany(mesh => VariableTransform.Transform(mesh, options.MaxOrder))];
         SeriesSample[] training = [.. all.Where(sample => !sample.IsSelection)];
         SeriesSample[] selection = [.. all.Where(sample => sample.IsSelection)];
+        SearchRecord record = new(options, training.Length, selection.Length);
+        string samplesPath = record.SaveSamples(all);
+        Console.WriteLine($"N={options.MinN}..{options.MaxN}, {all.Length} representatives. Saved transformed samples in {samplesPath}");
+        if (options.DumpOnly) {
+            return;
+        }
+
         RegressionPoints trainingPoints = VariableTransform.ForRegression(training);
         if (trainingPoints.X.Length == 0 || trainingPoints.Y.Length == 0 || selection.Length == 0) {
             throw new InvalidOperationException("The N range must provide training points for both directions and selection samples.");
         }
         RegressionPoints allPoints = VariableTransform.ForRegression(all);
 
-        SearchRecord record = new(options, training.Length, selection.Length);
-        Console.WriteLine($"N={options.MinN}..{options.MaxN}, {all.Length} representatives. Saving stages in {record.DirectoryPath}");
         Console.WriteLine($"Training observations: X={trainingPoints.X.Length}, Y={trainingPoints.Y.Length}.");
 
         SeriesModel? previous = null;
         int candidateCount = (options.MaxNumeratorDegree + 1)*(options.MaxDenominatorDegree + 1);
+        int maxDegree = Math.Max(options.MaxNumeratorDegree, options.MaxDenominatorDegree);
         for (int order = 0; order <= options.MaxOrder; order++) {
             Console.WriteLine($"Order {order}: testing {candidateCount} shapes.");
             List<CandidateScore> scores = [];
             SeriesModel? best = null;
             CandidateScore? bestScore = null;
+            SeriesRegression regression = new(previous, maxDegree, trainingPoints);
 
             for (int numerator = 0; numerator <= options.MaxNumeratorDegree; numerator++) {
                 for (int denominator = 0; denominator <= options.MaxDenominatorDegree; denominator++) {
                     RationalShape shape = new(numerator, denominator);
-                    SeriesModel? model = SeriesRegression.Fit(previous, shape, trainingPoints);
+                    SeriesModel? model = regression.Fit(shape);
                     if (model is null || PrecisionVerification.DenominatorBounds(model) is null) {
                         continue;
                     }

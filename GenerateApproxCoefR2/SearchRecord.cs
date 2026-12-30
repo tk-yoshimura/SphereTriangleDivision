@@ -12,8 +12,18 @@ internal sealed class SearchRecord(SearchOptions options, int trainingCount, int
         Converters = { new ReportNumberConverter() },
     };
 
-    public string DirectoryPath { get; } = Path.GetFullPath(Path.Combine(options.OutputDirectory,
+    private readonly string directoryPath = Path.GetFullPath(Path.Combine(options.OutputDirectory,
         $"run-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}"));
+
+    public string SaveSamples(SeriesSample[] samples) => WriteFile("transformed_samples.csv", output => {
+        using StreamWriter writer = new(output, leaveOpen: true) { NewLine = "\r\n" };
+        writer.WriteLine("N,i,j,u,v,x,y,x/(u(1-u)),y/(uv(1-v))");
+        foreach (SeriesSample sample in samples) {
+            writer.Write(FormattableString.Invariant($"{sample.N},{sample.I},{sample.J},"));
+            writer.Write($"{CsvNumber(sample.U)},{CsvNumber(sample.V)},{CsvNumber(sample.Target.X)},{CsvNumber(sample.Target.Y)},");
+            writer.WriteLine($"{CsvNumber(sample.NormalizedX)},{CsvNumber(sample.NormalizedY)}");
+        }
+    });
 
     public string Save(int order, SeriesModel model, Real[] bounds, CandidateScore best,
         List<CandidateScore> candidates, FitError fullError, bool fixedDenominators) {
@@ -48,13 +58,19 @@ internal sealed class SearchRecord(SearchOptions options, int trainingCount, int
             }),
         };
 
-        Directory.CreateDirectory(DirectoryPath);
-        string path = Path.Combine(DirectoryPath, $"stage_{order}.json");
+        return WriteFile($"stage_{order}.json", output => {
+            JsonSerializer.Serialize(output, report, serializer);
+            output.WriteByte((byte)'\n');
+        });
+    }
+
+    private string WriteFile(string fileName, Action<FileStream> write) {
+        Directory.CreateDirectory(directoryPath);
+        string path = Path.Combine(directoryPath, fileName);
         string temporary = path + ".tmp";
         try {
             using (FileStream output = new(temporary, FileMode.CreateNew)) {
-                JsonSerializer.Serialize(output, report, serializer);
-                output.WriteByte((byte)'\n');
+                write(output);
             }
             File.Move(temporary, path);
         }
@@ -63,6 +79,8 @@ internal sealed class SearchRecord(SearchOptions options, int trainingCount, int
         }
         return path;
     }
+
+    private static string CsvNumber(Real? value) => value?.ToString("e19", CultureInfo.InvariantCulture) ?? string.Empty;
 
     private static IEnumerable<ExportCoefficient> Coefficients(Real[] values, int degree, int start = 0) =>
         SpatialBasis.Terms(degree).Skip(start).Select((term, index) =>

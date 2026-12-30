@@ -10,9 +10,11 @@ internal static class Program {
                 GenerateApproxCoefR2 [--input DIRECTORY] [--output DIRECTORY]
                                      [--min-n N] [--max-n N] [--max-order ORDER]
                                      [--max-numerator-degree DEGREE] [--max-denominator-degree DEGREE]
+                                     [--dump-only]
 
                 Default N range: 4 through 128 (inclusive).
                 Default order: up to 4, limited by the number of subdivisions.
+                --dump-only writes the transformed samples CSV and returns before the search.
                 """);
             return 0;
         }
@@ -32,12 +34,19 @@ internal static class Program {
         SearchOptions options = new();
         int? maxOrder = null;
         HashSet<string> seen = new(StringComparer.Ordinal);
-        for (int i = 0; i < args.Length; i += 2) {
-            string name = args[i];
-            if (i + 1 == args.Length || !seen.Add(name)) {
-                throw new ArgumentException($"A single value is required for {name}.");
+        for (int i = 0; i < args.Length;) {
+            string name = args[i++];
+            if (!seen.Add(name)) {
+                throw new ArgumentException($"Specify {name} only once.");
             }
-            string value = args[i + 1];
+            if (name == "--dump-only") {
+                options = options with { DumpOnly = true };
+                continue;
+            }
+            if (i == args.Length) {
+                throw new ArgumentException($"A value is required for {name}.");
+            }
+            string value = args[i++];
             if (name == "--max-order") {
                 maxOrder = ReadNumber(value, name, 0, int.MaxValue - 1);
                 continue;
@@ -79,4 +88,5 @@ internal sealed record SearchOptions(
     int MaxN = 128,
     int MaxOrder = 4,
     int MaxNumeratorDegree = 16,
-    int MaxDenominatorDegree = 4);
+    int MaxDenominatorDegree = 4,
+    bool DumpOnly = false);

@@ -14,11 +14,19 @@ dotnet run -c Release --project GenerateApproxCoefR2 -- --min-n 4 --max-n 128 --
 | `--min-n`, `--max-n` | `4`, `128`。両端を含む |
 | `--max-order` | `4` と分割数の種類数から 1 を引いた値の小さい方 |
 | `--max-numerator-degree`, `--max-denominator-degree` | `16`, `4` |
+| `--dump-only` | 指定すると CSV の出力で終了 |
 
 指定範囲の各 `division_result_N.json` を開き、保存されている全サンプルの添字と座標を読み込みます。
 読み込み部では `N`、`i`、`j` と座標の数値文字列をそのまま保持します。
 変数変換部で整数と多倍長数に変換し、対称圧縮された座標も全頂点に対応付けます。
 範囲内のファイルや頂点の座標が欠けている場合はエラーになります。
+
+## 変数変換の出力
+
+回帰の前に、変換後の全代表点を実行ごとのフォルダーに `transformed_samples.csv` として保存します。
+列は `N,i,j,u,v,x,y,x/(u(1-u)),y/(uv(1-v))` の順です。
+`N,i,j` は整数、浮動小数点数は有効数字20桁の指数表記です。
+境界因子がゼロの場合は対応する商の列を空欄にします。
 
 ## モデル
 
@@ -46,6 +54,8 @@ $(i+2j+N)\bmod5=0$ の点を選定用に分け、残りの点で係数を当て�
 先行項の係数の変化は一度線形化します。チェビシェフ値と各項の倍率から使う積を指数リストで指定し、
 新しい分母がある場合は `MultiPrecisionRegression.RationalRegression<Pow2.N16>` に渡します。
 新しい分母が定数の場合や、分母を固定した再当てはめには `PolynomialRegression<Pow2.N16>` を使います。
+各段の候補は、学習点の特徴量・残差・重みから作成した 1 つの `SumTable` を共有し、積和を再利用します。
+全代表点からの再当てはめには、その回帰に対応する別の `SumTable` を使います。
 係数が有限値にならなかった候補は選定から外します。
 
 すべての分母について単位正方形全域で下限 $0.05$ を確認できた候補を、選定点の投影変位の相対 RMS 誤差で比較します。
@@ -59,7 +69,7 @@ $(i+2j+N)\bmod5=0$ の点を選定用に分け、残りの点で係数を当て�
 | --- | --- |
 | `SampleLoader.cs` | 指定範囲の全サンプルの数値文字列を読み込む |
 | `VariableTransform.cs` | 多倍長数に変換し、対称性・投影・重みを適用する |
-| `SeriesRegression.cs` | 入力特徴と指数リストを作り、NuGet パッケージに回帰を委譲する |
+| `SeriesRegression.cs` | 入力特徴と指数リストを作り、`SumTable` を使う回帰を NuGet パッケージに委譲する |
 | `PrecisionVerification.cs` | 分母の下限と予測誤差を検証する |
-| `SearchRecord.cs` | 探索の結果を JSON に保存する |
+| `SearchRecord.cs` | 変換結果を CSV、探索結果を JSON に保存する |
 | `SeriesModel.cs`, `SeriesSearch.cs` | モデルの評価と候補探索を行う |

@@ -11,10 +11,13 @@ internal readonly record struct Displacement(Real X, Real Y) {
     public Real SquareNorm => X*X + Y*Y;
 }
 
-internal readonly record struct SeriesSample(Real U, Real V, Real[] InversePowers,
+internal readonly record struct SeriesSample(int N, int I, int J, Real U, Real V, Real[] InversePowers,
     Real XFactor, Real YFactor, Displacement Target, Real Weight, bool IsSelection) {
     private static readonly Real invSqrt2 = 1 / Real.Sqrt(2);
     private static readonly Real invSqrt6 = 1 / Real.Sqrt(6);
+
+    public Real? NormalizedX => XFactor == 0 ? null : Target.X / XFactor;
+    public Real? NormalizedY => YFactor == 0 ? null : Target.Y / YFactor;
 
     public Displacement ScaleTerm(Displacement value, int order) {
         Real power = InversePowers[order];
@@ -64,7 +67,7 @@ internal static class VariableTransform {
             Real x = delta.Y - delta.Z;
             Real y = 3*delta.X - v*x;
 
-            yield return new SeriesSample(u, v, inversePowers, xFactor, yFactor, new Displacement(x, y), weight,
+            yield return new SeriesSample(n, i, j, u, v, inversePowers, xFactor, yFactor, new Displacement(x, y), weight,
                 (i + 2L*j + n) % 5 == 0);
         }
     }
@@ -72,11 +75,11 @@ internal static class VariableTransform {
     public static RegressionPoints ForRegression(SeriesSample[] samples) {
         List<RegressionPoint> x = [], y = [];
         foreach (SeriesSample sample in samples) {
-            if (sample.XFactor != 0) {
-                x.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, sample.Target.X / sample.XFactor, sample.Weight));
+            if (sample.NormalizedX is { } targetX) {
+                x.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, targetX, sample.Weight));
             }
-            if (sample.YFactor != 0) {
-                y.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, sample.Target.Y / sample.YFactor, sample.Weight));
+            if (sample.NormalizedY is { } targetY) {
+                y.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, targetY, sample.Weight));
             }
         }
         return new RegressionPoints([.. x], [.. y]);

@@ -58,10 +58,9 @@ internal static class VariableTransform {
             int multiplicity = i == k ? 1 : i == j || j == k ? 3 : 6;
             Real weight = (Real)multiplicity / lattice.Keys.Length;
 
-            Point start = Project(initial[index]);
-            Point delta = Project(reference[index]) - start;
-            Real u = j == 0 ? Real.Zero : j == k ? Real.One : 1 + start.Y - start.Z;
-            Real v = i == 0 ? Real.Zero : i == j ? Real.One : 3*start.X/u;
+            Point delta = Project(reference[index]) - Project(initial[index]);
+            Real u = 2*(Real)j / n;
+            Real v = j == 0 ? Real.Zero : (Real)i / j;
             Real xFactor = u*(1 - u);
             Real yFactor = u*v*(1 - v);
             Real x = delta.Y - delta.Z;

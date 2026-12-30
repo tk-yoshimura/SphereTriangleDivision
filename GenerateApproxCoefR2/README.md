@@ -30,8 +30,9 @@ dotnet run -c Release --project GenerateApproxCoefR2 -- --min-n 4 --max-n 128 --
 
 ## モデル
 
-Polar 初期点と収束点を平面 $x+y+z=1$ に投影し、$i\le j\le k$ の代表領域を
-$u=1+y-z$、$v=3x/u$ で単位正方形へ写します。
+Polar 初期点と収束点を平面 $x+y+z=1$ に投影します。
+$i\le j\le k$ の代表点には、格子添字から $u=2j/N$、$v=i/j$ を割り当てます。
+$j=0$ の頂点では $v=0$ とします。
 投影変位 $d$ の成分 $d_y-d_z$ と $3d_x-v(d_y-d_z)$ から、
 それぞれ境界因子 $u(1-u)$ と $uv(1-v)$ を除いた関数を当てはめます。
 

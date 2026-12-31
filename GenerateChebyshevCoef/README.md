@@ -1,14 +1,14 @@
-# GenerateApproxCoefF
+# GenerateChebyshevCoef
 
-F に設定した各 $1/N^k$ 項の最大次数で、最終係数を求めます。既定値は R3 の実験で選ばれた
+指定した各 $1/N^k$ 項の最大次数で、最終係数を求めます。既定値は探索で選ばれた
 $(6,2,2,1)$ です。`--degrees` に、定常項から順にカンマ区切りで指定できます。
 空間変換は `Linear`、回帰目的は `Displacement` です。
 
 リポジトリのルートで実行します。
 
 ```sh
-dotnet run -c Release --project GenerateApproxCoefF -- --prepare-only
-dotnet run -c Release --project GenerateApproxCoefF -- --degrees 6,2,2,1
+dotnet run -c Release --project GenerateChebyshevCoef -- --prepare-only
+dotnet run -c Release --project GenerateChebyshevCoef -- --degrees 6,2,2,1
 ```
 
 `--prepare-only` は次数と入力ファイルの存在を確認します。
@@ -26,7 +26,7 @@ dotnet run -c Release --project GenerateApproxCoefF -- --degrees 6,2,2,1
 
 各分割の軸置換で重複しない代表点 $i\le j\le k$ をすべて使います。学習は分割を取り分けず、
 $u<0.025$ も含めます。予測値が境界因子により常にゼロとなる方程式は係数を拘束しません。
-重みは R3 と同じく軸置換による多重度に比例し、各 $N$ の全点で合計1です。
+重みは `SearchBestChebyshev` と同じく軸置換による多重度に比例し、各 $N$ の全点で合計1です。
 
 評価は二つの量について行います。
 

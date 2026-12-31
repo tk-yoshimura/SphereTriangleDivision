@@ -1,8 +1,7 @@
-using GenerateApproxCoefR2;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 using Interpolation = MultiPrecisionChebyshevInterpolation.LinearCombinationRationalChebyshevInterpolation<MultiPrecision.Pow2.N16>;
 
-namespace GenerateApproxCoefR3;
+namespace SearchBestChebyshev;
 
 internal sealed class Approximation(Configuration configuration, Interpolation interpolation) {
     public Configuration Configuration { get; } = configuration;

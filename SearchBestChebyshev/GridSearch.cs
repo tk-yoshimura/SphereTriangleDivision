@@ -1,7 +1,6 @@
-using GenerateApproxCoefR2;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
-namespace GenerateApproxCoefR3;
+namespace SearchBestChebyshev;
 
 internal sealed record CandidateResult(Approximation Model, Metrics SelectionMetrics) {
     public Real SelectionRms => SelectionMetrics.Rms;

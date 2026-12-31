@@ -12,7 +12,7 @@ from octant_mesh import _fix_rep_coordinates, _polar_representatives
 
 @cache
 def _load_coefficients():
-    path = Path(__file__).resolve().parent / "GenerateApproxCoef" / "coefficients.json"
+    path = Path(__file__).resolve().with_name("octant_mesh_approx_coefficients.json")
     spec = json.loads(path.read_text(encoding="utf-8"))
     return spec, np.array(spec["boundary"], dtype=float), np.array(spec["interior"], dtype=float)
 

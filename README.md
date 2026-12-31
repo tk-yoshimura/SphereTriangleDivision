@@ -40,9 +40,9 @@ Use `load_mesh_json` to restore the coordinates and connectivity. For plots, ins
 
 ### Direct point approximation
 
-`approximate_point` evaluates the fitted displacement for one representative
-vertex on the unit sphere. It uses NumPy and the stored coefficients from
-`GenerateApproxCoef`.
+`approximate_point` uses NumPy and stored coefficients to evaluate the fitted
+displacement for one representative vertex on the unit sphere.
+[Stored coefficients](octant_mesh_approx_coefficients.json)
 
 ```python
 from octant_mesh_approx import approximate_point
@@ -82,6 +82,12 @@ To retain the digits when reading in Python, use
 `json.load(file, parse_float=decimal.Decimal)`.
 Use `--input-dir` and `--output-dir` to select other directories, or
 `--polar --n 16` to start from a fresh Polar mesh.
+
+### Chebyshev approximation
+
+Use `SearchBestChebyshev` to search the spatial and inverse-subdivision degrees.
+Use `GenerateChebyshevCoef` to fit the chosen degrees and export Chebyshev and monomial coefficients.
+[Search options](SearchBestChebyshev/README.md) · [Coefficient generation](GenerateChebyshevCoef/README.md)
 
 ## Algorithm
 

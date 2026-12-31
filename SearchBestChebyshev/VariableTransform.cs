@@ -3,17 +3,15 @@ using System.Globalization;
 using Point = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N16>;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
-namespace GenerateApproxCoefR2;
+namespace SearchBestChebyshev;
 
 internal readonly record struct SquareDisplacement(Real DeltaU, Real DeltaV) {
-    public static SquareDisplacement operator +(SquareDisplacement a, SquareDisplacement b) =>
-        new(a.DeltaU + b.DeltaU, a.DeltaV + b.DeltaV);
     public static SquareDisplacement operator -(SquareDisplacement a, SquareDisplacement b) =>
         new(a.DeltaU - b.DeltaU, a.DeltaV - b.DeltaV);
 }
 
 internal readonly record struct SeriesSample(int N, int I, int J, Real U, Real V, Real[] InversePowers,
-    Real DeltaUFactor, Real DeltaVFactor, SquareDisplacement Target, Real Weight, bool IsSelection) {
+    Real DeltaUFactor, Real DeltaVFactor, SquareDisplacement Target, Real Weight) {
     private static readonly Real invSqrt2 = 1 / Real.Sqrt(2);
     private static readonly Real invSqrt6 = 1 / Real.Sqrt(6);
 
@@ -28,13 +26,8 @@ internal readonly record struct SeriesSample(int N, int I, int J, Real U, Real V
 
 internal readonly record struct PositionedSample(SeriesSample Sample, Point ProjectedInitial, Point Reference);
 
-internal readonly record struct RegressionPoint(Real U, Real V, Real[] InversePowers, Real Target, Real Weight);
-
-internal sealed record RegressionPoints(RegressionPoint[] DeltaU, RegressionPoint[] DeltaV);
-
 internal static class VariableTransform {
     private const int MinimumRegressionUDenominator = 40;
-    public static readonly Real MinimumRegressionU = Real.One / MinimumRegressionUDenominator;
 
     public static IEnumerable<SeriesSample> Transform(RawMesh raw, int maxOrder) =>
         TransformWithPositions(raw, maxOrder).Select(point => point.Sample);
@@ -70,8 +63,7 @@ internal static class VariableTransform {
             Real deltaU = delta.Y - delta.Z;
             Real deltaV = 3 * delta.X - v * deltaU;
 
-            SeriesSample sample = new(n, i, j, u, v, inversePowers, deltaUFactor, deltaVFactor, new SquareDisplacement(deltaU, deltaV), weight,
-                (i + 2L * j + n) % 5 == 0);
+            SeriesSample sample = new(n, i, j, u, v, inversePowers, deltaUFactor, deltaVFactor, new SquareDisplacement(deltaU, deltaV), weight);
             yield return new PositionedSample(sample, projectedInitial, reference[index]);
         }
     }
@@ -83,22 +75,6 @@ internal static class VariableTransform {
             inversePowers[order] = inversePowers[order - 1] / n;
         }
         return inversePowers;
-    }
-
-    public static RegressionPoints ForRegression(SeriesSample[] samples) {
-        List<RegressionPoint> deltaU = [], deltaV = [];
-        foreach (SeriesSample sample in samples) {
-            if (!IsRegressionSample(sample)) {
-                continue;
-            }
-            if (sample.NormalizedDeltaU is { } targetU) {
-                deltaU.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, targetU, sample.Weight));
-            }
-            if (sample.NormalizedDeltaV is { } targetV) {
-                deltaV.Add(new RegressionPoint(sample.U, sample.V, sample.InversePowers, targetV, sample.Weight));
-            }
-        }
-        return new RegressionPoints([.. deltaU], [.. deltaV]);
     }
 
     // Compare the index ratio exactly so u = 1/40 is included.

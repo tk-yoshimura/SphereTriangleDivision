@@ -1,10 +1,9 @@
 using System.Globalization;
-using GenerateApproxCoefR2;
-using GenerateApproxCoefR3;
+using SearchBestChebyshev;
 using Point = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N16>;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
-namespace GenerateApproxCoefF;
+namespace GenerateChebyshevCoef;
 
 internal sealed class ErrorStatistics {
     private Real weight = Real.Zero, absoluteSquares = Real.Zero, referenceSquares = Real.Zero;

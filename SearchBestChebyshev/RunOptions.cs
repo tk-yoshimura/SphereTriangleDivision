@@ -1,7 +1,6 @@
 using System.Globalization;
-using GenerateApproxCoefR2;
 
-namespace GenerateApproxCoefR3;
+namespace SearchBestChebyshev;
 
 internal enum SpaceWarp { Linear, SquareRoot, Stretch }
 internal enum FitObjective { Displacement, Quotient }
@@ -9,7 +8,7 @@ internal enum FitObjective { Displacement, Quotient }
 internal sealed record Configuration(int[] Degrees, SpaceWarp Warp, FitObjective Objective) {
     public int NumeratorDegree => Degrees[0];
     public int Order => Degrees.Length - 1;
-    public int CoefficientCount => 2 * Degrees.Sum(SpatialBasis.Count);
+    public int CoefficientCount => Degrees.Sum(degree => (degree + 1) * (degree + 2));
 }
 
 internal sealed record RunOptions(
@@ -25,7 +24,7 @@ internal sealed record RunOptions(
     public int MinOrder => Math.Min(1, MaxOrder);
 
     public const string Usage = """
-        GenerateApproxCoefR3 [--input DIRECTORY] [--output DIRECTORY] [--min-n N] [--max-n N]
+        SearchBestChebyshev [--input DIRECTORY] [--output DIRECTORY] [--min-n N] [--max-n N]
                              [--max-order ORDER] [--max-numerator-degree DEGREE]
                              [--holdout-count COUNT] [--validation-n N1,N2,...]
                              [--warp Linear|SquareRoot|Stretch] [--objective Displacement|Quotient]

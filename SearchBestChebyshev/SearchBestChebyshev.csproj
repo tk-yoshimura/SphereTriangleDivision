@@ -5,11 +5,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-
   <ItemGroup>
-    <PackageReference Include="TYoshimura.MultiPrecision.Regression" Version="1.0.2" />
+    <PackageReference Include="TYoshimura.MultiPrecision.ChebyshevInterpolation" Version="1.0.1" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../SphereTriangleDivisionMP/SphereTriangleDivisionMP.csproj" />
-    <InternalsVisibleTo Include="GenerateApproxCoefR3" />
-    <InternalsVisibleTo Include="GenerateApproxCoefF" />
+    <InternalsVisibleTo Include="GenerateChebyshevCoef" />
   </ItemGroup>
 </Project>

@@ -1,10 +1,9 @@
-using GenerateApproxCoefR2;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 using Interpolation = MultiPrecisionChebyshevInterpolation.LinearCombinationRationalChebyshevInterpolation<MultiPrecision.Pow2.N16>;
 using Observation = MultiPrecisionChebyshevInterpolation.LinearCombinationChebyshevObservation<MultiPrecision.Pow2.N16>;
 using SumTable = MultiPrecisionChebyshevInterpolation.LinearCombinationChebyshevSumTable<MultiPrecision.Pow2.N16>;
 
-namespace GenerateApproxCoefR3;
+namespace SearchBestChebyshev;
 
 internal sealed class Regression(SeriesSample[] points, Configuration degreeBounds, CancellationToken cancellationToken,
     bool includeBelowMinimumU = false, Action<long>? reportProgress = null) {

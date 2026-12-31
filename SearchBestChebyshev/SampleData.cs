@@ -1,10 +1,10 @@
 using System.Globalization;
-using GenerateApproxCoefR2;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
-namespace GenerateApproxCoefR3;
+namespace SearchBestChebyshev;
 
 internal sealed record SampleData(SeriesSample[] Samples) {
+    private const string CsvHeader = "N,i,j,u,v,delta_u,delta_v,delta_u/(u(1-u)),delta_v/(uv(1-v))";
     private const string LegacyHeader = "N,i,j,u,v,x,y,x/(u(1-u)),y/(uv(1-v))";
     private static readonly Real[] stationaryPower = [Real.One];
 
@@ -28,7 +28,7 @@ internal sealed record SampleData(SeriesSample[] Samples) {
 
     public static SampleData LoadCsv(string path) {
         using StreamReader reader = File.OpenText(path);
-        if (reader.ReadLine() is not (SearchRecord.SampleHeader or LegacyHeader)) {
+        if (reader.ReadLine() is not (CsvHeader or LegacyHeader)) {
             throw new InvalidDataException($"Unexpected transformed-sample header in {path}.");
         }
 
@@ -51,7 +51,7 @@ internal sealed record SampleData(SeriesSample[] Samples) {
 
             Real u = (Real)uNumerator / n, v = j == 0 ? Real.Zero : (Real)i / j;
             if (Real.Abs(Number(3) - u) > 1e-18 || Real.Abs(Number(4) - v) > 1e-18) {
-                throw new InvalidDataException($"The coordinates in {path}, row {row} do not match the R2 transform.");
+                throw new InvalidDataException($"The coordinates in {path}, row {row} do not match the lattice transform.");
             }
 
             int k = n - i - j;
@@ -61,7 +61,7 @@ internal sealed record SampleData(SeriesSample[] Samples) {
             Real deltaU = Number(5), deltaV = Number(6);
             Real weight = (Real)(2 * multiplicity) / ((n + 1L) * (n + 2L));
             samples.Add(new SeriesSample(n, i, j, u, v, stationaryPower, deltaUFactor, deltaVFactor,
-                new SquareDisplacement(deltaU, deltaV), weight, false));
+                new SquareDisplacement(deltaU, deltaV), weight));
 
             int Index(int column) => int.Parse(columns[column], NumberStyles.None, CultureInfo.InvariantCulture);
             Real Number(int column) {
@@ -91,4 +91,15 @@ internal sealed record SampleData(SeriesSample[] Samples) {
             samples[i] = point with { InversePowers = powers };
         }
     }
+
+    public static void WriteCsv(TextWriter writer, IEnumerable<SeriesSample> samples) {
+        writer.WriteLine(CsvHeader);
+        foreach (SeriesSample sample in samples) {
+            writer.Write(FormattableString.Invariant($"{sample.N},{sample.I},{sample.J},"));
+            writer.Write($"{CsvNumber(sample.U)},{CsvNumber(sample.V)},{CsvNumber(sample.Target.DeltaU)},{CsvNumber(sample.Target.DeltaV)},");
+            writer.WriteLine($"{CsvNumber(sample.NormalizedDeltaU)},{CsvNumber(sample.NormalizedDeltaV)}");
+        }
+    }
+
+    private static string CsvNumber(Real? value) => value?.ToString("e19", CultureInfo.InvariantCulture) ?? string.Empty;
 }

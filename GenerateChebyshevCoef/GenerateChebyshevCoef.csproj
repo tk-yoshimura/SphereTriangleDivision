@@ -6,6 +6,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../GenerateApproxCoefR3/GenerateApproxCoefR3.csproj" />
+    <ProjectReference Include="../SearchBestChebyshev/SearchBestChebyshev.csproj" />
   </ItemGroup>
 </Project>

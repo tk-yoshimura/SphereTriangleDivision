@@ -54,6 +54,7 @@ nuget.exe
 nugetpack.bat
 /**/*.nuspec
 /**/*.nupkg
+results_high_precision/
 results_multiprecision/
 results_plus65/
 results_series_search/

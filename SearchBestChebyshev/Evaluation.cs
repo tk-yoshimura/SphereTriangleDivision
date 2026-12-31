@@ -1,7 +1,6 @@
-using GenerateApproxCoefR2;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
-namespace GenerateApproxCoefR3;
+namespace SearchBestChebyshev;
 
 internal sealed record Metrics(Real Rms, Real RelativeRmsPercent, Real? QuotientDeltaURms, Real? QuotientDeltaVRms);
 

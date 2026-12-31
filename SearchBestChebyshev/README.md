@@ -1,8 +1,8 @@
-# GenerateApproxCoefR3
+# SearchBestChebyshev
 
 図10(d), (f) の変位場を、高精度の収束座標から当てはめます。
 チェビシェフ基底の評価と多倍長 QR は NuGet パッケージ `TYoshimura.MultiPrecision.ChebyshevInterpolation` に委譲します。
-収束座標の読み込み・単位正方形への変換・回帰範囲の判定には GenerateApproxCoefR2 を使います。
+収束座標の読み込み・単位正方形への変換・回帰・記録は `GenerateChebyshevCoef` と共有します。
 
 ## 実行
 
@@ -10,13 +10,13 @@
 
 ```sh
 # 既定のグリッドを探索し、N=256 の外挿も評価する
-dotnet run -c Release --project GenerateApproxCoefR3 -- --validation-n 256
+dotnet run -c Release --project SearchBestChebyshev -- --validation-n 256
 
 # 1/N^4 項まで探索する
-dotnet run -c Release --project GenerateApproxCoefR3 -- --max-order 4
+dotnet run -c Release --project SearchBestChebyshev -- --max-order 4
 
 # データと候補数を確認して終了する
-dotnet run -c Release --project GenerateApproxCoefR3 -- --prepare-only
+dotnet run -c Release --project SearchBestChebyshev -- --prepare-only
 ```
 
 | オプション | 既定値 |
@@ -33,7 +33,7 @@ dotnet run -c Release --project GenerateApproxCoefR3 -- --prepare-only
 末尾8分割を評価用に確保します。`--holdout-count` でこの分割数を変更できます。
 `--validation-n` に指定した分割の JSON も同じ入力ディレクトリから読みます。
 入力範囲と重複する追加分割では、同じ添字の参照値を照合します。
-R2 で保存した変換済み CSV は、実行ファイルの `--csv` と `--validation-csv` でも読めます。旧版のヘッダーにも対応します。
+変換済み CSV は `--csv` と `--validation-csv` で読めます。旧版のヘッダーにも対応します。
 
 コンソールと `progress.log` に分割ごとの変換件数、候補総数の上限、段階ごとの候補数を表示します。候補ごとに現在位置、次数、自由係数数、
 投影 RMS を表示し、その段階で最良を更新した行の末尾に `*` を付けます。候補が棄却された場合は理由を表示します。

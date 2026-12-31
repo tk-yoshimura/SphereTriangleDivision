@@ -40,8 +40,8 @@ save_mesh_json(path, result.mesh, symmetry="s3", tolerance=0)
 
 ### 代表点の直接近似
 
-`approximate_point` は、NumPy と `GenerateApproxCoef` の保存係数を使い、
-代表点1個の単位球上の座標を反復なしで近似します。
+`approximate_point` は、NumPy と保存済み係数を使い、
+代表点1個の単位球上の座標を反復なしで近似します。[保存済み係数](octant_mesh_approx_coefficients.json)
 
 ```python
 from octant_mesh_approx import approximate_point
@@ -80,6 +80,12 @@ dotnet run -c Release --project SphereTriangleDivisionMP -- --n 16,32
 Python で小数の桁を保って読むには `json.load(file, parse_float=decimal.Decimal)` を使います。
 入力元と出力先は `--input-dir` と `--output-dir` で指定できます。
 Polar 初期値から計算する場合は `--polar --n 16` を指定します。
+
+### チェビシェフ近似
+
+`SearchBestChebyshev` で空間次数と逆分割数の次数を探索します。
+`GenerateChebyshevCoef` で指定した次数の最終係数を求め、チェビシェフ基底と単項式基底で出力します。
+[探索の実行方法](SearchBestChebyshev/README.md) · [係数算出の実行方法](GenerateChebyshevCoef/README.md)
 
 ## アルゴリズム
 

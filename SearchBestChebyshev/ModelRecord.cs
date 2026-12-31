@@ -1,11 +1,10 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using GenerateApproxCoefR2;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 using Vector = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N16>;
 
-namespace GenerateApproxCoefR3;
+namespace SearchBestChebyshev;
 
 internal sealed record DatasetResult(string Name, long Representatives, Metrics Metrics);
 internal sealed record ModelBasis(string Name, int[][] Degrees, Vector[] Numerators);

@@ -1,8 +1,7 @@
 using System.Text.Json;
-using GenerateApproxCoefR2;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
-namespace GenerateApproxCoefR3;
+namespace SearchBestChebyshev;
 
 internal static class Program {
     private sealed record Dataset(string Name, SeriesSample[] Points);
@@ -51,7 +50,7 @@ internal static class Program {
         if (options.DumpOnly) {
             string samplesPath = Path.Combine(log.DirectoryPath, "transformed_samples.csv");
             using (StreamWriter writer = File.CreateText(samplesPath)) {
-                SearchRecord.WriteSamples(writer, all);
+                SampleData.WriteCsv(writer, all);
             }
             log.Write($"Saved {all.Length} transformed representatives in {samplesPath}.");
             return;

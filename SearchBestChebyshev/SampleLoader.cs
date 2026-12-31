@@ -1,18 +1,12 @@
 using System.Text.Json;
 
-namespace GenerateApproxCoefR2;
+namespace SearchBestChebyshev;
 
 internal sealed record RawSample(string? I, string? J, string X, string Y, string Z);
 internal sealed record CompactMesh(string Symmetry, string Radius, bool OmitCorners, string RepresentativeCount, string VertexCount);
 internal sealed record RawMesh(string Path, int ExpectedN, string N, RawSample[] Samples, CompactMesh? Compact);
 
 internal static class SampleLoader {
-    public static IEnumerable<RawMesh> Load(SearchOptions options) {
-        for (int n = options.MinN; n <= options.MaxN; n++) {
-            yield return Load(options.InputDirectory, n);
-        }
-    }
-
     public static RawMesh Load(string directory, int n) => Read(Path.Combine(directory, $"division_result_{n}.json"), n);
 
     private static RawMesh Read(string path, int expectedN) {

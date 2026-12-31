@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace GenerateApproxCoefR3;
+namespace SearchBestChebyshev;
 
 internal sealed class RunLog : IDisposable {
     private readonly Stopwatch clock = Stopwatch.StartNew();

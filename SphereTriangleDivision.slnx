@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="GenerateChebyshevCoef/GenerateChebyshevCoef.csproj" />
+  <Project Path="SearchBestChebyshev/SearchBestChebyshev.csproj" />
+  <Project Path="SphereTriangleDivisionHP/SphereTriangleDivisionHP.csproj" />
+  <Project Path="SphereTriangleDivisionMP/SphereTriangleDivisionMP.csproj" />
+</Solution>

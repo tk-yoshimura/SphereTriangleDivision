@@ -1,10 +1,10 @@
-using GenerateApproxCoefR3;
+using SearchBestChebyshev;
 using MultiPrecision;
 using MultiPrecisionChebyshevInterpolation;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 using Vector = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N16>;
 
-namespace GenerateApproxCoefF;
+namespace GenerateChebyshevCoef;
 
 internal static class MonomialBasis {
     public static ModelBasis Convert(int[][] degrees, Vector[] numerators, CancellationToken cancellationToken) {

@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace GenerateApproxCoefF;
+namespace GenerateChebyshevCoef;
 
 internal sealed record MeshRange(string Directory, int MinN, int MaxN) {
     public int Count => MaxN - MinN + 1;
@@ -15,7 +15,7 @@ internal sealed record FitOptions {
     public bool PrepareOnly { get; init; }
 
     public const string Usage = """
-        GenerateApproxCoefF [--training-input DIRECTORY] [--training-min-n N] [--training-max-n N]
+        GenerateChebyshevCoef [--training-input DIRECTORY] [--training-min-n N] [--training-max-n N]
                             [--evaluation-input DIRECTORY] [--evaluation-min-n N] [--evaluation-max-n N]
                             [--degrees D0,D1,...] [--output DIRECTORY] [--prepare-only]
 

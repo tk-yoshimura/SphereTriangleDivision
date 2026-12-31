@@ -1,10 +1,9 @@
 using System.Text.Json;
 using System.Globalization;
-using GenerateApproxCoefR2;
-using GenerateApproxCoefR3;
+using SearchBestChebyshev;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
-namespace GenerateApproxCoefF;
+namespace GenerateChebyshevCoef;
 
 internal static class Program {
     private static int Main(string[] args) {

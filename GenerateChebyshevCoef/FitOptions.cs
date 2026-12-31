@@ -14,14 +14,14 @@ internal sealed record FitOptions {
     public string Output { get; init; } = "results_series_search/final";
     public bool PrepareOnly { get; init; }
 
-    public const string Usage = """
+    public static string Usage => $"""
         GenerateChebyshevCoef [--training-input DIRECTORY] [--training-min-n N] [--training-max-n N]
                             [--evaluation-input DIRECTORY] [--evaluation-min-n N] [--evaluation-max-n N]
                             [--degrees D0,D1,...] [--output DIRECTORY] [--prepare-only]
 
         Training defaults to results_multiprecision, N=4..128.
         Evaluation defaults to results_high_precision, N=4..256.
-        The default spatial degrees are 6,2,2,1.
+        The default spatial degrees are {string.Join(",", new FitOptions().Degrees)}.
         --prepare-only checks the selected degrees and that all required files exist.
         """;
 

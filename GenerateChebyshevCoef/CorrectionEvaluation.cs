@@ -107,7 +107,7 @@ internal sealed class CorrectionEvaluation(Approximation model) {
     }
 
     internal static Point CorrectPosition(Point projectedInitial, Real v, SquareDisplacement prediction) {
-        // Appendix E, equation (E.1).
+        // Recover the displacement on the projection plane before normalizing.
         Real dx = (prediction.DeltaV + v * prediction.DeltaU) / 3;
         Real dy = (prediction.DeltaU - dx) / 2, dz = -(prediction.DeltaU + dx) / 2;
         return (projectedInitial + new Point(dx, dy, dz)).Normal;

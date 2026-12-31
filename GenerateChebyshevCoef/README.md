@@ -1,17 +1,17 @@
 # GenerateChebyshevCoef
 
-指定した各 $1/N^k$ 項の最大次数で、最終係数を求めます。既定値は探索で選ばれた
-$(6,2,2,1)$ です。`--degrees` に、定常項から順にカンマ区切りで指定できます。
+指定した各 $1/N^k$ 項の最大次数で、最終係数を求めます。既定値は
+$(8,6,4,2)$ です。`--degrees` に、定常項から順にカンマ区切りで指定できます。
 空間変換は `Linear`、回帰目的は `Displacement` です。
 
 リポジトリのルートで実行します。
 
 ```sh
 dotnet run -c Release --project GenerateChebyshevCoef -- --prepare-only
-dotnet run -c Release --project GenerateChebyshevCoef -- --degrees 6,2,2,1
+dotnet run -c Release --project GenerateChebyshevCoef -- --degrees 8,4,3,2
 ```
 
-`--prepare-only` は次数と入力ファイルの存在を確認します。
+`--prepare-only` は次数と入力ファイルの存在を確認します。2つ目の例では、論文に掲載したモデルと同じ次数を指定しています。
 
 | オプション | 既定値 |
 | --- | --- |
@@ -19,7 +19,7 @@ dotnet run -c Release --project GenerateChebyshevCoef -- --degrees 6,2,2,1
 | `--training-min-n`, `--training-max-n` | `4`, `128` |
 | `--evaluation-input` | `results_high_precision` |
 | `--evaluation-min-n`, `--evaluation-max-n` | `4`, `256` |
-| `--degrees` | `6,2,2,1` |
+| `--degrees` | `8,6,4,2` |
 | `--output` | `results_series_search/final` |
 
 ## 学習と評価
@@ -32,7 +32,7 @@ $u<0.025$ も含めます。予測値が境界因子により常にゼロとな�
 
 - 変位成分は近似した商に境界因子 $u(1-u)$、$uv(1-v)$ を掛けて $\widehat{\Delta u},\widehat{\Delta v}$ に戻し、
   高精度の参照変位と比較します。投影平面上の変位ベクトルの誤差も求めます。
-- 座標は付録Eの式 (E.1) で変位を逆変換し、投影した Polar 初期座標に加えた後、単位球面に正規化します。
+- 単位正方形上の変位を投影平面の変位に逆変換し、投影した Polar 初期座標に加えた後、単位球面に正規化します。
   この座標を高精度の収束座標と比較します。
 
 成分の絶対誤差は $|\hat q-q|$、比誤差は $|\hat q-q|/|q|$ です。ベクトルではユークリッドノルムを使います。

@@ -68,8 +68,8 @@ The default output is `results_high_precision/division_result_*.json`. `--input-
 ### Multiprecision C#
 
 [SphereTriangleDivisionMP](SphereTriangleDivisionMP) refines the meshes in
-`results_high_precision/` using `MultiPrecision<Pow2.N16>` (512-bit mantissa).
-The default scaled-gradient tolerance is `1e-120`. To refine two saved meshes,
+`results_high_precision/` using `MultiPrecision<Pow2.N32>` (1024-bit mantissa).
+The default scaled-gradient tolerance is `1e-270`. To refine two saved meshes,
 run this command from the repository root.
 
 ```sh
@@ -78,7 +78,7 @@ dotnet run -c Release --project SphereTriangleDivisionMP -- --n 16,32
 
 With no `--n`, the program processes every mesh in the input directory.
 It writes converged meshes to `results_multiprecision/division_result_*.json`
-in the indexed format, with up to 150 significant digits per coordinate.
+in the indexed format, with coordinates rounded to 250 significant digits.
 To retain the digits when reading in Python, use
 `json.load(file, parse_float=decimal.Decimal)`.
 Use `--input-dir` and `--output-dir` to select other directories, or

@@ -27,13 +27,13 @@ internal static class Program {
 
                 Console.WriteLine($"\n===== N={n} =====");
                 Console.WriteLine(inputPath is null ? "initialization: Polar" : $"input: {inputPath}");
-                DivisionResult? input = inputPath is null ? null : DivisionResultJson.Load(inputPath);
+                DivisionResult<Pow2.N32>? input = inputPath is null ? null : DivisionResultJson.Load(inputPath);
 
                 if (input is not null && input.Value.N != n) {
                     throw new ArgumentException($"The subdivision count in {inputPath} disagrees with its file name.");
                 }
 
-                SymmetricLattice lattice = new(n);
+                SymmetricLattice<Pow2.N32> lattice = new(n);
                 OptimizationResult result = AreaOptimizer.Optimize(lattice, input?.Positions, config);
                 Console.WriteLine($"{result.Message} after {result.Iterations} accepted steps.");
                 Console.WriteLine($"scaled gradient {result.InitialScaledGradient:e5} -> {result.ScaledGradient:e5}");
@@ -44,8 +44,8 @@ internal static class Program {
                     continue;
                 }
 
-                MultiPrecision<Pow2.N16>[] areas = SphericalGeometry.ComputeTriangleAreas(result.Positions, lattice.TriangleKeys);
-                MultiPrecision<Pow2.N16> sphericalCv = StatisticsUtil.StdDevPopulation(areas) / areas.Average();
+                MultiPrecision<Pow2.N32>[] areas = SphericalGeometry.ComputeTriangleAreas(result.Positions, lattice.TriangleKeys);
+                MultiPrecision<Pow2.N32> sphericalCv = StatisticsUtil.StdDevPopulation(areas) / areas.Average();
                 DivisionResultJson.Save(output, lattice, result.Positions);
                 Console.WriteLine($"spherical CV {100 * sphericalCv:e12}%, min={areas.Min():e12}, max={areas.Max():e12}");
                 Console.WriteLine($"saved {output}");

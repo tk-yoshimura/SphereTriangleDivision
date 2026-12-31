@@ -13,9 +13,9 @@ internal static class LatticeSymmetry {
         [2, 1, 0],
     ];
 
-    public static ((int, int, int), Vector<Pow2.N16>) CanonicalizeTriplet(int i, int j, int k, Vector<Pow2.N16> xyz) {
+    public static ((int, int, int), Vector<TPrecision>) CanonicalizeTriplet<TPrecision>(int i, int j, int k, Vector<TPrecision> xyz) where TPrecision : struct, IConstant {
         int[] idx = [i, j, k];
-        List<((int, int, int) key, Vector<Pow2.N16> xyz)> candidates = [];
+        List<((int, int, int) key, Vector<TPrecision> xyz)> candidates = [];
 
         foreach (int[] p in Permutations) {
             int i0 = idx[p[0]];
@@ -44,8 +44,8 @@ internal static class LatticeSymmetry {
             .First();
     }
 
-    public static Vector<Pow2.N16> Permute(Vector<Pow2.N16> v, int[] p) {
-        MultiPrecision<Pow2.N16>[] values = [v.X, v.Y, v.Z];
-        return new Vector<Pow2.N16>(values[p[0]], values[p[1]], values[p[2]]);
+    public static Vector<TPrecision> Permute<TPrecision>(Vector<TPrecision> v, int[] p) where TPrecision : struct, IConstant {
+        MultiPrecision<TPrecision>[] values = [v.X, v.Y, v.Z];
+        return new Vector<TPrecision>(values[p[0]], values[p[1]], values[p[2]]);
     }
 }

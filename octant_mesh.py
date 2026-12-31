@@ -121,15 +121,19 @@ def _octant_topology(n: int) -> tuple[Array, Array]:
     return np.column_stack((i, j, k)), faces
 
 
+def _polar_pair_terms(a: Array, b: Array, n: int) -> tuple[Array, Array, Array]:
+    total = a + b
+    tau = total / n
+    tau_squared = tau * tau
+    phi = (np.pi / 2) * np.divide(b, total, out=np.zeros_like(tau), where=total != 0)
+    rho = tau * np.sqrt(2 - tau_squared)
+    return rho * np.cos(phi), rho * np.sin(phi), 1 - tau_squared
+
+
 def _polar_coordinates(ijk: Array, n: int) -> Array:
     """Evaluate the polar chart before normalization or symmetry averaging."""
     i, j, _ = ijk.T
-    s = i + j
-    u = s / n
-    # cos(theta) = 1-u²; sin(theta) = u*sqrt(2-u²).
-    phi = (np.pi / 2) * np.divide(j, s, out=np.zeros(len(s)), where=s != 0)
-    rho = u * np.sqrt(2 - u*u)
-    xyz = np.column_stack((rho * np.cos(phi), rho * np.sin(phi), 1 - u*u))
+    xyz = np.column_stack(_polar_pair_terms(i, j, n))
     xyz[ijk == 0] = 0.0
     return xyz
 
@@ -153,9 +157,12 @@ def _fix_rep_coordinates(raw: Array, q: Array) -> Array:
 
 def _polar_representatives(q: Array, n: int) -> Array:
     """Evaluate the symmetric Polar initializer at representative lattice indices."""
-    # An equatorial-axis exchange duplicates each aligned contribution.
-    axes = ((0, 1, 2), (1, 2, 0), (2, 0, 1))
-    raw = sum(_polar_coordinates(q[:, p], n)[:, np.argsort(p)] for p in axes)
+    i, j, k = q.T
+    c_ij, s_ij, z_ij = _polar_pair_terms(i, j, n)
+    c_jk, s_jk, z_jk = _polar_pair_terms(j, k, n)
+    c_ki, s_ki, z_ki = _polar_pair_terms(k, i, n)
+    # The common factor 1/3 cancels in spherical normalization.
+    raw = np.column_stack((c_ij + z_jk + s_ki, s_ij + c_jk + z_ki, z_ij + s_jk + c_ki))
     return _fix_rep_coordinates(raw, q)
 
 

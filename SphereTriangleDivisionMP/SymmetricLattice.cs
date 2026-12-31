@@ -3,7 +3,7 @@ using MultiPrecisionAlgebra;
 
 namespace SphereTriangleDivisionMP;
 
-internal sealed class SymmetricLattice {
+internal sealed class SymmetricLattice<TPrecision> where TPrecision : struct, IConstant {
     internal readonly record struct Vertex(int Slot, int[] Axes);
     internal readonly record struct Face(int A, int B, int C) {
         public (int, int, int) Key {
@@ -14,7 +14,7 @@ internal sealed class SymmetricLattice {
             }
         }
     }
-    internal readonly record struct FaceOrbit(Face Face, int Weight, MultiPrecision<Pow2.N16> RootWeight);
+    internal readonly record struct FaceOrbit(Face Face, int Weight, MultiPrecision<TPrecision> RootWeight);
     internal readonly record struct Representative(LatticeKey Key, int[][] Groups, int Column) {
         public int Dimension => Groups.Length - 1;
     }
@@ -94,7 +94,7 @@ internal sealed class SymmetricLattice {
             weights[i]++;
         }
 
-        FaceOrbits = [.. faces.Select((f, i) => new FaceOrbit(f, weights[i], MultiPrecision<Pow2.N16>.Sqrt(weights[i]))).Where(orbit => orbit.Weight > 0)];
+        FaceOrbits = [.. faces.Select((f, i) => new FaceOrbit(f, weights[i], MultiPrecision<TPrecision>.Sqrt(weights[i]))).Where(orbit => orbit.Weight > 0)];
 
         foreach (FaceOrbit orbit in FaceOrbits) {
             Face f = orbit.Face;
@@ -125,7 +125,7 @@ internal sealed class SymmetricLattice {
         })];
     }
 
-    public Vector<Pow2.N16>[] Initialize(Vector<Pow2.N16>[,]? input) {
+    public Vector<TPrecision>[] Initialize(Vector<TPrecision>[,]? input) {
         return [.. Representatives.Select(r => {
             (int i, int j) = r.Key;
             int k = N - i - j;
@@ -135,9 +135,9 @@ internal sealed class SymmetricLattice {
             }
 
             if (r.Dimension == 0) {
-                MultiPrecision<Pow2.N16>[] fixedCoordinates = Enumerable.Repeat(MultiPrecision<Pow2.N16>.Zero, 3).ToArray();
+                MultiPrecision<TPrecision>[] fixedCoordinates = Enumerable.Repeat(MultiPrecision<TPrecision>.Zero, 3).ToArray();
                 int[] axes = r.Groups[0];
-                MultiPrecision<Pow2.N16> coordinate = 1d / MultiPrecision<Pow2.N16>.Sqrt(axes.Length);
+                MultiPrecision<TPrecision> coordinate = 1d / MultiPrecision<TPrecision>.Sqrt(axes.Length);
 
                 foreach (int axis in axes) {
                     fixedCoordinates[axis] = coordinate;
@@ -146,11 +146,11 @@ internal sealed class SymmetricLattice {
                 return ToVector(fixedCoordinates);
             }
 
-            Vector<Pow2.N16> raw = input is null ? InitialPoint(i, j, k) : input[i, j];
-            MultiPrecision<Pow2.N16>[] projected = Enumerable.Repeat(MultiPrecision<Pow2.N16>.Zero, 3).ToArray();
+            Vector<TPrecision> raw = input is null ? InitialPoint(i, j, k) : input[i, j];
+            MultiPrecision<TPrecision>[] projected = Enumerable.Repeat(MultiPrecision<TPrecision>.Zero, 3).ToArray();
 
             foreach (int[] axes in r.Groups) {
-                MultiPrecision<Pow2.N16> mean = axes.Select(a => Component(raw, a)).Average();
+                MultiPrecision<TPrecision> mean = axes.Select(a => Component(raw, a)).Average();
                 foreach (int axis in axes) {
                     projected[axis] = mean;
                 }
@@ -159,41 +159,46 @@ internal sealed class SymmetricLattice {
         })];
     }
 
-    private Vector<Pow2.N16> InitialPoint(int i, int j, int k) {
-        Vector<Pow2.N16> a = PolarChart(i, j, k);
-        Vector<Pow2.N16> b = PolarChart(j, k, i);
-        Vector<Pow2.N16> c = PolarChart(k, i, j);
+    private Vector<TPrecision> InitialPoint(int i, int j, int k) {
+        var (cij, sij, zij) = PolarPairTerms(i, j);
+        var (cjk, sjk, zjk) = PolarPairTerms(j, k);
+        var (cki, ski, zki) = PolarPairTerms(k, i);
 
-        return new Vector<Pow2.N16>(a.X + b.Z + c.Y, a.Y + b.X + c.Z, a.Z + b.Y + c.X);
+        // The common factor 1/3 cancels in spherical normalization.
+        return new Vector<TPrecision>(
+            i == 0 ? 0d : cij + zjk + ski,
+            j == 0 ? 0d : sij + cjk + zki,
+            k == 0 ? 0d : zij + sjk + cki);
     }
 
-    private Vector<Pow2.N16> PolarChart(int i, int j, int k) {
-        int sum = i + j;
-        MultiPrecision<Pow2.N16> u = (MultiPrecision<Pow2.N16>)sum / N;
-        MultiPrecision<Pow2.N16> phi = sum == 0 ? 0d : MultiPrecision<Pow2.N16>.Pi * j / (2d * sum);
-        MultiPrecision<Pow2.N16> rho = u * MultiPrecision<Pow2.N16>.Sqrt(2d - u * u);
+    private (MultiPrecision<TPrecision> Cosine, MultiPrecision<TPrecision> Sine, MultiPrecision<TPrecision> Polar)
+        PolarPairTerms(int a, int b) {
+        int sum = a + b;
+        MultiPrecision<TPrecision> tau = (MultiPrecision<TPrecision>)sum / N;
+        MultiPrecision<TPrecision> tauSquared = tau * tau;
+        MultiPrecision<TPrecision> phi = sum == 0 ? 0d : MultiPrecision<TPrecision>.Pi * b / (2d * sum);
+        MultiPrecision<TPrecision> rho = tau * MultiPrecision<TPrecision>.Sqrt(2d - tauSquared);
 
-        return new Vector<Pow2.N16>(i == 0 ? 0d : rho * MultiPrecision<Pow2.N16>.Cos(phi), j == 0 ? 0d : rho * MultiPrecision<Pow2.N16>.Sin(phi),
-                            k == 0 ? 0d : 1d - u * u);
+        return (rho * MultiPrecision<TPrecision>.Cos(phi), rho * MultiPrecision<TPrecision>.Sin(phi), 1d - tauSquared);
     }
 
-    public Vector<Pow2.N16>[] Expand(Vector<Pow2.N16>[] representatives) =>
+    public Vector<TPrecision>[] Expand(Vector<TPrecision>[] representatives) =>
         [.. Vertices.Select(v => LatticeSymmetry.Permute(representatives[v.Slot], v.Axes))];
 
-    public Vector<Pow2.N16>[,] ToGrid(Vector<Pow2.N16>[] points) {
-        Vector<Pow2.N16>[,] grid = GridArrayUtil.CreateZeroFilled(N + 1, N + 1);
+    public Vector<TPrecision>[,] ToGrid(Vector<TPrecision>[] points) {
+        Vector<TPrecision>[,] grid = GridArrayUtil.CreateZeroFilled<TPrecision>(N + 1, N + 1);
         for (int v = 0; v < Keys.Length; v++) {
             grid[Keys[v].I, Keys[v].J] = points[v];
         }
         return grid;
     }
 
-    public bool IsFeasible(Vector<Pow2.N16>[] points, MultiPrecision<Pow2.N16> detFloor, out MultiPrecision<Pow2.N16> minDet) {
-        minDet = MultiPrecision<Pow2.N16>.PositiveInfinity;
+    public bool IsFeasible(Vector<TPrecision>[] points, MultiPrecision<TPrecision> detFloor, out MultiPrecision<TPrecision> minDet) {
+        minDet = MultiPrecision<TPrecision>.PositiveInfinity;
 
         for (int v = 0; v < Keys.Length; v++) {
             (int i, int j) = Keys[v];
-            Vector<Pow2.N16> p = points[v];
+            Vector<TPrecision> p = points[v];
 
             if (!MatchesIndex(p.X, i) || !MatchesIndex(p.Y, j) || !MatchesIndex(p.Z, N - i - j)) {
                 return false;
@@ -201,18 +206,18 @@ internal sealed class SymmetricLattice {
         }
 
         foreach (Face f in faces) {
-            MultiPrecision<Pow2.N16> det = Vector<Pow2.N16>.Dot(points[f.A], Vector<Pow2.N16>.Cross(points[f.B], points[f.C]));
+            MultiPrecision<TPrecision> det = Vector<TPrecision>.Dot(points[f.A], Vector<TPrecision>.Cross(points[f.B], points[f.C]));
 
             if (!(det > detFloor)) {
                 return false;
             }
 
-            minDet = MultiPrecision<Pow2.N16>.Min(minDet, det);
+            minDet = MultiPrecision<TPrecision>.Min(minDet, det);
         }
 
         foreach ((int x, int y, int[] sequence) in boundaries) {
             for (int j = 1; j < sequence.Length; j++) {
-                Vector<Pow2.N16> prev = points[sequence[j - 1]], next = points[sequence[j]];
+                Vector<TPrecision> prev = points[sequence[j - 1]], next = points[sequence[j]];
 
                 // On the first-quadrant arc, a positive cross product means increasing angle.
                 if (!(Component(prev, x) * Component(next, y) > Component(prev, y) * Component(next, x))) {
@@ -223,24 +228,24 @@ internal sealed class SymmetricLattice {
         return true;
     }
 
-    public MultiPrecision<Pow2.N16>[] ShortestEdgeLengths(Vector<Pow2.N16>[] points) {
-        MultiPrecision<Pow2.N16>[] lengths = new MultiPrecision<Pow2.N16>[Representatives.Length];
-        Array.Fill(lengths, MultiPrecision<Pow2.N16>.PositiveInfinity);
+    public MultiPrecision<TPrecision>[] ShortestEdgeLengths(Vector<TPrecision>[] points) {
+        MultiPrecision<TPrecision>[] lengths = new MultiPrecision<TPrecision>[Representatives.Length];
+        Array.Fill(lengths, MultiPrecision<TPrecision>.PositiveInfinity);
 
         foreach ((int a, int b) in edges) {
-            MultiPrecision<Pow2.N16> length = (points[a] - points[b]).Norm;
+            MultiPrecision<TPrecision> length = (points[a] - points[b]).Norm;
             int sa = Vertices[a].Slot, sb = Vertices[b].Slot;
 
-            lengths[sa] = MultiPrecision<Pow2.N16>.Min(lengths[sa], length);
-            lengths[sb] = MultiPrecision<Pow2.N16>.Min(lengths[sb], length);
+            lengths[sa] = MultiPrecision<TPrecision>.Min(lengths[sa], length);
+            lengths[sb] = MultiPrecision<TPrecision>.Min(lengths[sb], length);
         }
 
         return lengths;
     }
 
-    public static MultiPrecision<Pow2.N16> Component(Vector<Pow2.N16> p, int axis) => axis switch { 0 => p.X, 1 => p.Y, _ => p.Z };
+    public static MultiPrecision<TPrecision> Component(Vector<TPrecision> p, int axis) => axis switch { 0 => p.X, 1 => p.Y, _ => p.Z };
 
-    private static Vector<Pow2.N16> ToVector(MultiPrecision<Pow2.N16>[] xyz) => new(xyz[0], xyz[1], xyz[2]);
-    private static bool MatchesIndex(MultiPrecision<Pow2.N16> value, int index) =>
-        index == 0 ? value == 0 : value > 0 && MultiPrecision<Pow2.N16>.IsFinite(value);
+    private static Vector<TPrecision> ToVector(MultiPrecision<TPrecision>[] xyz) => new(xyz[0], xyz[1], xyz[2]);
+    private static bool MatchesIndex(MultiPrecision<TPrecision> value, int index) =>
+        index == 0 ? value == 0 : value > 0 && MultiPrecision<TPrecision>.IsFinite(value);
 }

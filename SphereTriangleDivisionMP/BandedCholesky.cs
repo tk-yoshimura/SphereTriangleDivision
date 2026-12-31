@@ -4,8 +4,8 @@ namespace SphereTriangleDivisionMP;
 
 internal static class BandedCholesky {
     // Lower triangle stored by row and distance from the diagonal.
-    public static bool TryFactor(MultiPrecision<Pow2.N16>[,] gram, MultiPrecision<Pow2.N16> damping, out MultiPrecision<Pow2.N16>[,] factor) {
-        factor = (MultiPrecision<Pow2.N16>[,])gram.Clone();
+    public static bool TryFactor(MultiPrecision<Pow2.N32>[,] gram, MultiPrecision<Pow2.N32> damping, out MultiPrecision<Pow2.N32>[,] factor) {
+        factor = (MultiPrecision<Pow2.N32>[,])gram.Clone();
 
         int n = factor.GetLength(0), bandwidth = factor.GetLength(1) - 1;
 
@@ -13,7 +13,7 @@ internal static class BandedCholesky {
             int start = Math.Max(0, i - bandwidth);
 
             for (int j = start; j <= i; j++) {
-                MultiPrecision<Pow2.N16> value = factor[i, i - j];
+                MultiPrecision<Pow2.N32> value = factor[i, i - j];
 
                 for (int k = start; k < j; k++) {
                     value -= factor[i, i - k] * factor[j, j - k];
@@ -22,11 +22,11 @@ internal static class BandedCholesky {
                 if (i == j) {
                     value += damping;
 
-                    if (!(value > 0) || !MultiPrecision<Pow2.N16>.IsFinite(value)) {
+                    if (!(value > 0) || !MultiPrecision<Pow2.N32>.IsFinite(value)) {
                         return false;
                     }
 
-                    factor[i, 0] = MultiPrecision<Pow2.N16>.Sqrt(value);
+                    factor[i, 0] = MultiPrecision<Pow2.N32>.Sqrt(value);
                 }
                 else {
                     factor[i, i - j] = value / factor[j, 0];
@@ -36,8 +36,8 @@ internal static class BandedCholesky {
         return true;
     }
 
-    public static MultiPrecision<Pow2.N16>[] Solve(MultiPrecision<Pow2.N16>[,] factor, MultiPrecision<Pow2.N16>[] rhs) {
-        MultiPrecision<Pow2.N16>[] solution = (MultiPrecision<Pow2.N16>[])rhs.Clone();
+    public static MultiPrecision<Pow2.N32>[] Solve(MultiPrecision<Pow2.N32>[,] factor, MultiPrecision<Pow2.N32>[] rhs) {
+        MultiPrecision<Pow2.N32>[] solution = (MultiPrecision<Pow2.N32>[])rhs.Clone();
         int bandwidth = factor.GetLength(1) - 1;
 
         for (int i = 0; i < solution.Length; i++) {

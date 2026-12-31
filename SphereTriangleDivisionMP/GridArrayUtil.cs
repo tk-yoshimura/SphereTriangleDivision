@@ -4,8 +4,8 @@ using MultiPrecisionAlgebra;
 namespace SphereTriangleDivisionMP;
 
 internal static class GridArrayUtil {
-    public static Vector<Pow2.N16>[,] CreateZeroFilled(int ni, int nj) {
-        Vector<Pow2.N16>[,] grid = new Vector<Pow2.N16>[ni, nj];
+    public static Vector<TPrecision>[,] CreateZeroFilled<TPrecision>(int ni, int nj) where TPrecision : struct, IConstant {
+        Vector<TPrecision>[,] grid = new Vector<TPrecision>[ni, nj];
 
         for (int i = 0; i < ni; i++) {
             for (int j = 0; j < nj; j++) {
@@ -16,5 +16,5 @@ internal static class GridArrayUtil {
         return grid;
     }
 
-    public static Vector<Pow2.N16> RequirePoint(Vector<Pow2.N16>[,] positions, LatticeKey key) => positions[key.I, key.J];
+    public static Vector<TPrecision> RequirePoint<TPrecision>(Vector<TPrecision>[,] positions, LatticeKey key) where TPrecision : struct, IConstant => positions[key.I, key.J];
 }

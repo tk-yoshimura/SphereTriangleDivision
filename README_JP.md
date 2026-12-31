@@ -67,8 +67,8 @@ dotnet run -c Release --project SphereTriangleDivisionHP -- --n 32 --input-dir r
 ### 多倍長 C# 版
 
 [SphereTriangleDivisionMP](SphereTriangleDivisionMP) は `results_high_precision/` の
-メッシュを初期値に、仮数部512ビットの `MultiPrecision<Pow2.N16>` で再計算します。
-既定のスケール付き勾配の停止閾値は `1e-120` です。
+メッシュを初期値に、仮数部1024ビットの `MultiPrecision<Pow2.N32>` で再計算します。
+既定のスケール付き勾配の停止閾値は `1e-270` です。
 たとえば $N=16,32$ だけを再計算するには、リポジトリのルートで次を実行します。
 
 ```sh
@@ -77,7 +77,7 @@ dotnet run -c Release --project SphereTriangleDivisionMP -- --n 16,32
 
 `--n` を省略すると、入力ディレクトリの全メッシュを処理します。収束した座標は
 `results_multiprecision/division_result_*.json` に、格子添字付きの形式で
-最大150桁の有効数字を保った JSON 数値として出力します。
+有効数字250桁に丸めた JSON 数値として出力します。
 Python で小数の桁を保って読むには `json.load(file, parse_float=decimal.Decimal)` を使います。
 入力元と出力先は `--input-dir` と `--output-dir` で指定できます。
 Polar 初期値から計算する場合は `--polar --n 16` を指定します。

@@ -160,21 +160,25 @@ internal sealed class SymmetricLattice {
     }
 
     private Vector3D InitialPoint(int i, int j, int k) {
-        Vector3D a = PolarChart(i, j, k);
-        Vector3D b = PolarChart(j, k, i);
-        Vector3D c = PolarChart(k, i, j);
+        var (cij, sij, zij) = PolarPairTerms(i, j);
+        var (cjk, sjk, zjk) = PolarPairTerms(j, k);
+        var (cki, ski, zki) = PolarPairTerms(k, i);
 
-        return new Vector3D(a.X + b.Z + c.Y, a.Y + b.X + c.Z, a.Z + b.Y + c.X);
+        // The common factor 1/3 cancels in spherical normalization.
+        return new Vector3D(
+            i == 0 ? 0d : cij + zjk + ski,
+            j == 0 ? 0d : sij + cjk + zki,
+            k == 0 ? 0d : zij + sjk + cki);
     }
 
-    private Vector3D PolarChart(int i, int j, int k) {
-        int sum = i + j;
-        ddouble u = (ddouble)sum / N;
-        ddouble phi = sum == 0 ? 0d : ddouble.Pi * j / (2d * sum);
-        ddouble rho = u * ddouble.Sqrt(2d - u * u);
+    private (ddouble Cosine, ddouble Sine, ddouble Polar) PolarPairTerms(int a, int b) {
+        int sum = a + b;
+        ddouble tau = (ddouble)sum / N;
+        ddouble tauSquared = tau * tau;
+        ddouble phi = sum == 0 ? 0d : ddouble.Pi * b / (2d * sum);
+        ddouble rho = tau * ddouble.Sqrt(2d - tauSquared);
 
-        return new Vector3D(i == 0 ? 0d : rho * ddouble.Cos(phi), j == 0 ? 0d : rho * ddouble.Sin(phi),
-                            k == 0 ? 0d : 1d - u * u);
+        return (rho * ddouble.Cos(phi), rho * ddouble.Sin(phi), 1d - tauSquared);
     }
 
     public Vector3D[] Expand(Vector3D[] representatives) =>

@@ -2,11 +2,12 @@ using MultiPrecision;
 using MultiPrecisionAlgebra;
 using System.Globalization;
 using System.Text.Json;
+using BigInteger = System.Numerics.BigInteger;
 
 namespace SphereTriangleDivisionMP;
 
 internal static class DivisionResultJson {
-    public static DivisionResult Load(string path) {
+    public static DivisionResult<Pow2.N32> Load(string path) {
         using FileStream input = File.OpenRead(path);
         using JsonDocument doc = JsonDocument.Parse(input);
 
@@ -21,7 +22,7 @@ internal static class DivisionResultJson {
         }
 
         int n = ReadSubdivision(root, "N");
-        Dictionary<(int, int, int), Vector<Pow2.N16>> canonical = [];
+        Dictionary<(int, int, int), Vector<Pow2.N32>> canonical = [];
 
         foreach (JsonElement point in root.GetProperty("points").EnumerateArray()) {
             int i = point.GetProperty("i").GetInt32();
@@ -31,12 +32,12 @@ internal static class DivisionResultJson {
             }
 
             int k = n - i - j;
-            Vector<Pow2.N16> xyz = ReadVector(point.GetProperty("xyz"));
+            Vector<Pow2.N32> xyz = ReadVector(point.GetProperty("xyz"));
             xyz = ApplyIndexAveraging(xyz, i, j, k);
 
             var (key, canonicalVec) = LatticeSymmetry.CanonicalizeTriplet(i, j, k, xyz);
             if (!canonical.TryAdd(key, canonicalVec)) {
-                Vector<Pow2.N16> previous = canonical[key];
+                Vector<Pow2.N32> previous = canonical[key];
                 if (previous.X != canonicalVec.X || previous.Y != canonicalVec.Y || previous.Z != canonicalVec.Z) {
                     throw new JsonException($"Conflicting coordinates for the vertex orbit {key}.");
                 }
@@ -46,7 +47,7 @@ internal static class DivisionResultJson {
         return Expand(n, canonical);
     }
 
-    private static DivisionResult LoadCompact(JsonElement root) {
+    private static DivisionResult<Pow2.N32> LoadCompact(JsonElement root) {
         int n = ReadSubdivision(root, "n");
 
         if (root.GetProperty("symmetry").GetString() != "s3" || ReadNumber(root.GetProperty("radius")) != 1) {
@@ -55,7 +56,7 @@ internal static class DivisionResultJson {
 
         bool omitCorners = root.GetProperty("omit_fixed_corners").GetBoolean();
         JsonElement coordinates = root.GetProperty("coordinates");
-        Dictionary<(int, int, int), Vector<Pow2.N16>> canonical = [];
+        Dictionary<(int, int, int), Vector<Pow2.N32>> canonical = [];
         int row = 0;
 
         foreach ((int i, int j) in LatticeGrid.BuildPointKeys(n)) {
@@ -66,7 +67,7 @@ internal static class DivisionResultJson {
             }
 
             if (omitCorners && k == n) {
-                canonical.Add((i, j, k), new Vector<Pow2.N16>(0d, 0d, 1d));
+                canonical.Add((i, j, k), new Vector<Pow2.N32>(0d, 0d, 1d));
                 continue;
             }
 
@@ -96,10 +97,10 @@ internal static class DivisionResultJson {
         return n;
     }
 
-    internal static DivisionResult Expand(int n, Dictionary<(int, int, int), Vector<Pow2.N16>> canonical) {
-        Vector<Pow2.N16>[,] positions = GridArrayUtil.CreateZeroFilled(n + 1, n + 1);
+    internal static DivisionResult<TPrecision> Expand<TPrecision>(int n, Dictionary<(int, int, int), Vector<TPrecision>> canonical) where TPrecision : struct, IConstant {
+        Vector<TPrecision>[,] positions = GridArrayUtil.CreateZeroFilled<TPrecision>(n + 1, n + 1);
 
-        foreach (((int i, int j, int k) key, Vector<Pow2.N16> xyz) in canonical) {
+        foreach (((int i, int j, int k) key, Vector<TPrecision> xyz) in canonical) {
             int[] idx = [key.i, key.j, key.k];
 
             foreach (int[] p in LatticeSymmetry.Permutations) {
@@ -110,10 +111,10 @@ internal static class DivisionResultJson {
             }
         }
 
-        return new DivisionResult(n, positions);
+        return new DivisionResult<TPrecision>(n, positions);
     }
 
-    public static void Save(string path, SymmetricLattice lattice, Vector<Pow2.N16>[,] positions) {
+    public static void Save(string path, SymmetricLattice<Pow2.N32> lattice, Vector<Pow2.N32>[,] positions) {
         string directory = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(directory);
         string temporary = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
@@ -128,7 +129,7 @@ internal static class DivisionResultJson {
                 writer.WriteStartObject();
                 writer.WriteNumber("N", lattice.N);
                 writer.WriteStartArray("points");
-                foreach (((int i, int j, int _), Vector<Pow2.N16> xyz) in representatives) {
+                foreach (((int i, int j, int _), Vector<Pow2.N32> xyz) in representatives) {
                     writer.WriteStartObject();
                     writer.WriteNumber("i", i);
                     writer.WriteNumber("j", j);
@@ -148,47 +149,57 @@ internal static class DivisionResultJson {
         }
     }
 
-    internal static Vector<Pow2.N16> ApplyIndexAveraging(Vector<Pow2.N16> v, int i, int j, int k) {
-        MultiPrecision<Pow2.N16> x = v.X, y = v.Y, z = v.Z;
+    internal static Vector<TPrecision> ApplyIndexAveraging<TPrecision>(Vector<TPrecision> v, int i, int j, int k) where TPrecision : struct, IConstant {
+        MultiPrecision<TPrecision> x = v.X, y = v.Y, z = v.Z;
 
         if (i == j && j == k) {
-            x = y = z = MultiPrecision<Pow2.N16>.Sqrt(3d) / 3d;
+            x = y = z = MultiPrecision<TPrecision>.Sqrt(3d) / 3d;
         }
         else if (i == j) {
-            x = y = k > 0 ? (x + y) / 2d : MultiPrecision<Pow2.N16>.Sqrt(2d) / 2d;
+            x = y = k > 0 ? (x + y) / 2d : MultiPrecision<TPrecision>.Sqrt(2d) / 2d;
         }
         else if (j == k) {
-            y = z = i > 0 ? (y + z) / 2d : MultiPrecision<Pow2.N16>.Sqrt(2d) / 2d;
+            y = z = i > 0 ? (y + z) / 2d : MultiPrecision<TPrecision>.Sqrt(2d) / 2d;
         }
         else if (i == k) {
-            x = z = j > 0 ? (x + z) / 2d : MultiPrecision<Pow2.N16>.Sqrt(2d) / 2d;
+            x = z = j > 0 ? (x + z) / 2d : MultiPrecision<TPrecision>.Sqrt(2d) / 2d;
         }
 
-        return new Vector<Pow2.N16>(x, y, z);
+        return new Vector<TPrecision>(x, y, z);
     }
 
-    private static MultiPrecision<Pow2.N16> ReadNumber(JsonElement elem) {
+    private static MultiPrecision<Pow2.N32> ReadNumber(JsonElement elem) {
         // Parse the original JSON token so the saved decimal digits survive loading.
-        MultiPrecision<Pow2.N16> value = elem.ValueKind switch {
-            JsonValueKind.Number => MultiPrecision<Pow2.N16>.Parse(elem.GetRawText(), CultureInfo.InvariantCulture),
-            JsonValueKind.String => MultiPrecision<Pow2.N16>.Parse(elem.GetString()!, CultureInfo.InvariantCulture),
+        MultiPrecision<Pow2.N32> value = elem.ValueKind switch {
+            JsonValueKind.Number => MultiPrecision<Pow2.N32>.Parse(elem.GetRawText(), CultureInfo.InvariantCulture),
+            JsonValueKind.String => MultiPrecision<Pow2.N32>.Parse(elem.GetString()!, CultureInfo.InvariantCulture),
             _ => throw new JsonException($"Unsupported number token: {elem.ValueKind}.")
         };
-        if (!MultiPrecision<Pow2.N16>.IsFinite(value)) {
+        if (!MultiPrecision<Pow2.N32>.IsFinite(value)) {
             throw new JsonException("Mesh coordinates must be finite.");
         }
         return value;
     }
 
-    private static Vector<Pow2.N16> ReadVector(JsonElement xyz) {
+    private static Vector<Pow2.N32> ReadVector(JsonElement xyz) {
         if (xyz.GetArrayLength() != 3) {
             throw new JsonException("A point must contain three coordinates.");
         }
-        return new Vector<Pow2.N16>(ReadNumber(xyz[0]), ReadNumber(xyz[1]), ReadNumber(xyz[2]));
+        return new Vector<Pow2.N32>(ReadNumber(xyz[0]), ReadNumber(xyz[1]), ReadNumber(xyz[2]));
     }
 
-    private static string FormatNumber(MultiPrecision<Pow2.N16> value) {
-        // e149 keeps 150 significant digits in the numeric token, without going through double.
-        return value == 0 ? "0.0" : value == 1 ? "1.0" : value.ToString("e149", CultureInfo.InvariantCulture);
+    private static string FormatNumber(MultiPrecision<Pow2.N32> value) {
+        if (value == 0 || value == 1) {
+            return value == 0 ? "0.0" : "1.0";
+        }
+
+        // Widen the exact binary value to keep guard digits before rounding the decimal significand.
+        const int intermediateFractionDigits = 599;
+        CultureInfo culture = CultureInfo.InvariantCulture;
+        string[] unrounded = value.Convert<Pow2.N64>().ToString($"e{intermediateFractionDigits}", culture).Split('e');
+        BigInteger significand = BigInteger.Parse(unrounded[0].Replace(".", ""), culture);
+        string[] rounded = significand.ToString("e249", culture).Split('e');
+        int exponent = int.Parse(unrounded[1], culture) + int.Parse(rounded[1], culture) - intermediateFractionDigits;
+        return $"{rounded[0]}e{exponent.ToString(culture)}";
     }
 }

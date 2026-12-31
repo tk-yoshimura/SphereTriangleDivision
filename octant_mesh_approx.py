@@ -92,21 +92,23 @@ _INVERSE_N_EXPONENTS = range(max(term[0] for term in MONOMIAL_COEFFICIENTS) + 1)
 _SPATIAL_EXPONENTS = range(max(max(a, b) for _, a, b, _, _ in MONOMIAL_COEFFICIENTS) + 1)
 
 
-def _polar_chart(i, j, k, n):
-    total = i + j
-    t = total / n
-    phi = (pi / 2) * (j / total) if total else 0.0
-    rho = t * sqrt(2 - t * t)
-    return (rho * cos(phi) if i else 0.0,
-            rho * sin(phi) if j else 0.0,
-            1 - t * t if k else 0.0)
+def _polar_pair_terms(a, b, n):
+    total = a + b
+    tau = total / n
+    tau_squared = tau * tau
+    phi = (pi / 2) * (b / total) if total else 0.0
+    rho = tau * sqrt(2 - tau_squared)
+    return rho * cos(phi), rho * sin(phi), 1 - tau_squared
 
 
 def _projected_initial(i, j, k, n):
-    p = _polar_chart(i, j, k, n)
-    q = _polar_chart(j, k, i, n)
-    r = _polar_chart(k, i, j, n)
-    x, y, z = p[0]+q[2]+r[1], p[1]+q[0]+r[2], p[2]+q[1]+r[0]
+    c_ij, s_ij, z_ij = _polar_pair_terms(i, j, n)
+    c_jk, s_jk, z_jk = _polar_pair_terms(j, k, n)
+    c_ki, s_ki, z_ki = _polar_pair_terms(k, i, n)
+    # The common factor 1/3 cancels in the projection.
+    x = c_ij + z_jk + s_ki if i else 0.0
+    y = s_ij + c_jk + z_ki if j else 0.0
+    z = z_ij + s_jk + c_ki if k else 0.0
     if i == j:
         x = y = (x + y) / 2
     elif j == k:

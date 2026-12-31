@@ -4,15 +4,15 @@ using System.Globalization;
 namespace SphereTriangleDivisionMP;
 
 internal sealed record Config(string? InputDir, string OutputDir, int[] TargetNs,
-    int Iterations, MultiPrecision<Pow2.N16> Damping, MultiPrecision<Pow2.N16> GradientTolerance, int VerboseEvery) {
+    int Iterations, MultiPrecision<Pow2.N32> Damping, MultiPrecision<Pow2.N32> GradientTolerance, int VerboseEvery) {
     public const string Usage = """
         SphereTriangleDivisionMP [--n N[,N...]] [--input-dir PATH] [--output-dir PATH]
           [--polar] [--iterations COUNT] [--damping VALUE]
           [--grad-tol VALUE] [--verbose-every COUNT]
 
-        Refine saved unit-sphere octant meshes from results_high_precision/ using 512-bit arithmetic.
+        Refine saved unit-sphere octant meshes from results_high_precision/ using 1024-bit arithmetic.
         With no --n, refine every mesh in the input directory. Use --polar with --n to start a fresh mesh.
-        Converged meshes are written to results_multiprecision/ by default.
+        Converged meshes are written to results_multiprecision/ by default, with coordinates rounded to 250 significant digits.
         Use --verbose-every 0 to suppress iteration logs.
         """;
 
@@ -22,7 +22,7 @@ internal sealed record Config(string? InputDir, string OutputDir, int[] TargetNs
         bool polar = false;
         string outputDir = Path.Combine(root, "results_multiprecision");
         int iterations = 1000, verboseEvery = 0;
-        MultiPrecision<Pow2.N16> damping = AreaOptimizer.DefaultDamping, gradientTolerance = AreaOptimizer.DefaultGradientTolerance;
+        MultiPrecision<Pow2.N32> damping = AreaOptimizer.DefaultDamping, gradientTolerance = AreaOptimizer.DefaultGradientTolerance;
         SortedSet<int> targetNs = [];
 
         for (int i = 0; i < args.Length; i++) {
@@ -42,10 +42,10 @@ internal sealed record Config(string? InputDir, string OutputDir, int[] TargetNs
                     iterations = int.Parse(Next(), CultureInfo.InvariantCulture);
                     break;
                 case "--damping":
-                    damping = MultiPrecision<Pow2.N16>.Parse(Next(), CultureInfo.InvariantCulture);
+                    damping = MultiPrecision<Pow2.N32>.Parse(Next(), CultureInfo.InvariantCulture);
                     break;
                 case "--grad-tol":
-                    gradientTolerance = MultiPrecision<Pow2.N16>.Parse(Next(), CultureInfo.InvariantCulture);
+                    gradientTolerance = MultiPrecision<Pow2.N32>.Parse(Next(), CultureInfo.InvariantCulture);
                     break;
                 case "--verbose-every":
                     verboseEvery = int.Parse(Next(), CultureInfo.InvariantCulture);
@@ -61,7 +61,7 @@ internal sealed record Config(string? InputDir, string OutputDir, int[] TargetNs
         }
 
         if (targetNs.Any(n => n < 1) || iterations < 0 || verboseEvery < 0 ||
-            !(damping > 0) || !MultiPrecision<Pow2.N16>.IsFinite(damping) || !(gradientTolerance > 0) || !MultiPrecision<Pow2.N16>.IsFinite(gradientTolerance)) {
+            !(damping > 0) || !MultiPrecision<Pow2.N32>.IsFinite(damping) || !(gradientTolerance > 0) || !MultiPrecision<Pow2.N32>.IsFinite(gradientTolerance)) {
             throw new ArgumentException("Use positive subdivision counts, damping and gradient tolerance, and nonnegative iteration counts.");
         }
 

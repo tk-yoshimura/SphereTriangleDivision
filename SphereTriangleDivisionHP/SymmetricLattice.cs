@@ -175,10 +175,10 @@ internal sealed class SymmetricLattice {
         int sum = a + b;
         ddouble tau = (ddouble)sum / N;
         ddouble tauSquared = tau * tau;
-        ddouble phi = sum == 0 ? 0d : ddouble.Pi * b / (2d * sum);
+        ddouble phiOverPi = sum == 0 ? 0d : (ddouble)b / (2d * sum);
         ddouble rho = tau * ddouble.Sqrt(2d - tauSquared);
 
-        return (rho * ddouble.Cos(phi), rho * ddouble.Sin(phi), 1d - tauSquared);
+        return (rho * ddouble.CosPi(phiOverPi), rho * ddouble.SinPi(phiOverPi), 1d - tauSquared);
     }
 
     public Vector3D[] Expand(Vector3D[] representatives) =>

@@ -166,9 +166,9 @@ internal sealed class SymmetricLattice<TPrecision> where TPrecision : struct, IC
 
         // The common factor 1/3 cancels in spherical normalization.
         return new Vector<TPrecision>(
-            i == 0 ? 0d : cij + zjk + ski,
-            j == 0 ? 0d : sij + cjk + zki,
-            k == 0 ? 0d : zij + sjk + cki);
+            i == 0 ? 0 : cij + zjk + ski,
+            j == 0 ? 0 : sij + cjk + zki,
+            k == 0 ? 0 : zij + sjk + cki);
     }
 
     private (MultiPrecision<TPrecision> Cosine, MultiPrecision<TPrecision> Sine, MultiPrecision<TPrecision> Polar)
@@ -176,10 +176,10 @@ internal sealed class SymmetricLattice<TPrecision> where TPrecision : struct, IC
         int sum = a + b;
         MultiPrecision<TPrecision> tau = (MultiPrecision<TPrecision>)sum / N;
         MultiPrecision<TPrecision> tauSquared = tau * tau;
-        MultiPrecision<TPrecision> phiOverPi = sum == 0 ? 0d : (MultiPrecision<TPrecision>)b / (2d * sum);
-        MultiPrecision<TPrecision> rho = tau * MultiPrecision<TPrecision>.Sqrt(2d - tauSquared);
+        MultiPrecision<TPrecision> phiOverPi = sum == 0 ? 0 : (MultiPrecision<TPrecision>)b / (2 * sum);
+        MultiPrecision<TPrecision> rho = tau * MultiPrecision<TPrecision>.Sqrt(2 - tauSquared);
 
-        return (rho * MultiPrecision<TPrecision>.CosPi(phiOverPi), rho * MultiPrecision<TPrecision>.SinPi(phiOverPi), 1d - tauSquared);
+        return (rho * MultiPrecision<TPrecision>.CosPi(phiOverPi), rho * MultiPrecision<TPrecision>.SinPi(phiOverPi), 1 - tauSquared);
     }
 
     public Vector<TPrecision>[] Expand(Vector<TPrecision>[] representatives) =>

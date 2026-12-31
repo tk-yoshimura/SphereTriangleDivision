@@ -10,7 +10,7 @@ internal sealed record MeshRange(string Directory, int MinN, int MaxN) {
 internal sealed record FitOptions {
     public MeshRange Training { get; init; } = new("results_multiprecision", 4, 128);
     public MeshRange Evaluation { get; init; } = new("results_high_precision", 4, 256);
-    public int[] Degrees { get; init; } = [6, 2, 2, 1];
+    public int[] Degrees { get; init; } = [8, 6, 4, 2];
     public string Output { get; init; } = "results_series_search/final";
     public bool PrepareOnly { get; init; }
 

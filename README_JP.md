@@ -42,7 +42,7 @@ save_mesh_json(path, result.mesh, symmetry="s3", tolerance=0)
 
 `approximate_point` は Python の標準ライブラリを使い、
 代表点1個の単位球上の座標を反復なしで近似します。
-[実装](octant_mesh_approx.py)には、有効数字10桁に丸めた標準形の係数を含みます。
+[実装](octant_mesh_approx.py)には、全次数 $(8,4,3,2)$ の標準形の係数を有効数字12桁で収録しています。
 
 ```python
 from octant_mesh_approx import approximate_point

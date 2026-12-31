@@ -43,7 +43,7 @@ Use `load_mesh_json` to restore the coordinates and connectivity. For plots, ins
 `approximate_point` uses the Python standard library to evaluate the fitted
 displacement for one representative vertex on the unit sphere. The
 [implementation](octant_mesh_approx.py) includes the standard-basis coefficients
-rounded to 10 significant digits.
+rounded to 12 significant digits for total degrees $(8,4,3,2)$.
 
 ```python
 from octant_mesh_approx import approximate_point

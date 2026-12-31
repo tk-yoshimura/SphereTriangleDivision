@@ -40,9 +40,10 @@ Use `load_mesh_json` to restore the coordinates and connectivity. For plots, ins
 
 ### Direct point approximation
 
-`approximate_point` uses NumPy and stored coefficients to evaluate the fitted
-displacement for one representative vertex on the unit sphere.
-[Stored coefficients](octant_mesh_approx_coefficients.json)
+`approximate_point` uses the Python standard library to evaluate the fitted
+displacement for one representative vertex on the unit sphere. The
+[implementation](octant_mesh_approx.py) includes the standard-basis coefficients
+rounded to 10 significant digits.
 
 ```python
 from octant_mesh_approx import approximate_point

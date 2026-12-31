@@ -40,8 +40,9 @@ save_mesh_json(path, result.mesh, symmetry="s3", tolerance=0)
 
 ### 代表点の直接近似
 
-`approximate_point` は、NumPy と保存済み係数を使い、
-代表点1個の単位球上の座標を反復なしで近似します。[保存済み係数](octant_mesh_approx_coefficients.json)
+`approximate_point` は Python の標準ライブラリを使い、
+代表点1個の単位球上の座標を反復なしで近似します。
+[実装](octant_mesh_approx.py)には、有効数字10桁に丸めた標準形の係数を含みます。
 
 ```python
 from octant_mesh_approx import approximate_point

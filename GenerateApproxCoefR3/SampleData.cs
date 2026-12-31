@@ -6,21 +6,22 @@ namespace GenerateApproxCoefR3;
 
 internal sealed record SampleData(SeriesSample[] Samples) {
     private const string LegacyHeader = "N,i,j,u,v,x,y,x/(u(1-u)),y/(uv(1-v))";
+    private static readonly Real[] stationaryPower = [Real.One];
 
-    public static SampleData LoadMeshes(string directory, int minN, int maxN, RunLog log, CancellationToken cancellationToken) {
+    public static SampleData LoadMeshes(string directory, int minN, int maxN, RunLog log, CancellationToken cancellationToken, int maxOrder = 0) {
         List<SeriesSample> samples = [];
         log.Write($"Loading and transforming N={minN}..{maxN} from {Path.GetFullPath(directory)}.");
         for (int n = minN; n <= maxN; n++) {
-            samples.AddRange(LoadMesh(directory, n, log, cancellationToken));
+            samples.AddRange(LoadMesh(directory, n, log, cancellationToken, maxOrder));
         }
         return new SampleData([.. samples]);
     }
 
-    public static SeriesSample[] LoadMesh(string directory, int n, RunLog log, CancellationToken cancellationToken) {
+    public static SeriesSample[] LoadMesh(string directory, int n, RunLog log, CancellationToken cancellationToken, int maxOrder = 0) {
         cancellationToken.ThrowIfCancellationRequested();
         RawMesh raw = SampleLoader.Load(directory, n);
         cancellationToken.ThrowIfCancellationRequested();
-        SeriesSample[] points = [.. VariableTransform.Transform(raw, maxOrder: 2)];
+        SeriesSample[] points = [.. VariableTransform.Transform(raw, maxOrder)];
         log.Write($"N={n}: loaded {raw.Samples.Length} coordinate rows, transformed {points.Length} representatives.");
         return points;
     }
@@ -32,7 +33,6 @@ internal sealed record SampleData(SeriesSample[] Samples) {
         }
 
         List<SeriesSample> samples = [];
-        Dictionary<int, Real[]> powers = [];
         Dictionary<int, long> expandedCounts = [];
         HashSet<(int N, int I, int J)> keys = [];
         int row = 1;
@@ -60,11 +60,7 @@ internal sealed record SampleData(SeriesSample[] Samples) {
             Real deltaUFactor = u * (1 - u), deltaVFactor = u * v * (1 - v);
             Real deltaU = Number(5), deltaV = Number(6);
             Real weight = (Real)(2 * multiplicity) / ((n + 1L) * (n + 2L));
-            if (!powers.TryGetValue(n, out Real[]? inversePowers)) {
-                inversePowers = [Real.One, Real.One / n, Real.One / ((long)n * n)];
-                powers.Add(n, inversePowers);
-            }
-            samples.Add(new SeriesSample(n, i, j, u, v, inversePowers, deltaUFactor, deltaVFactor,
+            samples.Add(new SeriesSample(n, i, j, u, v, stationaryPower, deltaUFactor, deltaVFactor,
                 new SquareDisplacement(deltaU, deltaV), weight, false));
 
             int Index(int column) => int.Parse(columns[column], NumberStyles.None, CultureInfo.InvariantCulture);
@@ -82,5 +78,17 @@ internal sealed record SampleData(SeriesSample[] Samples) {
             }
         }
         return new SampleData([.. samples]);
+    }
+
+    public static void SetInversePowers(SeriesSample[] samples, int maxOrder) {
+        Dictionary<int, Real[]> bySubdivision = [];
+        for (int i = 0; i < samples.Length; i++) {
+            SeriesSample point = samples[i];
+            if (!bySubdivision.TryGetValue(point.N, out Real[]? powers)) {
+                powers = VariableTransform.CreateInversePowers(point.N, maxOrder);
+                bySubdivision.Add(point.N, powers);
+            }
+            samples[i] = point with { InversePowers = powers };
+        }
     }
 }

@@ -3,78 +3,119 @@ using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
 namespace GenerateApproxCoefR3;
 
-internal sealed record CandidateResult(Approximation Model, Real DenominatorLowerBound, Real SelectionRms);
+internal sealed record CandidateResult(Approximation Model, Metrics SelectionMetrics) {
+    public Real SelectionRms => SelectionMetrics.Rms;
+}
 
 internal static class GridSearch {
-    public static IEnumerable<Configuration> Candidates(RunOptions options) {
-        for (int denominator = 0; denominator <= options.MaxDenominatorDegree; denominator++) {
-            for (int numerator = options.MinNumeratorDegree; numerator <= options.MaxNumeratorDegree; numerator++) {
-                for (int order = options.MinOrder; order <= options.MaxOrder; order++) {
-                    yield return new Configuration(numerator, denominator, order, options.Warp, options.Objective);
-                }
-            }
+    public static int MaximumOrder(RunOptions options) => Math.Min(options.MaxOrder, 2 * options.MaxNumeratorDegree + 1);
+
+    public static int CandidateUpperBound(RunOptions options) {
+        int numeratorChoices = options.MaxNumeratorDegree - options.MinNumeratorDegree + 1;
+        int maximumOrder = MaximumOrder(options);
+        for (int order = 1; order <= maximumOrder; order++) {
+            numeratorChoices += options.MaxNumeratorDegree - order / 2 + 1;
+        }
+        return numeratorChoices;
+    }
+
+    public static IEnumerable<Configuration> Candidates(RunOptions options, int[] prefixDegrees) {
+        foreach (int numerator in NumeratorDegrees(options, prefixDegrees)) {
+            yield return new Configuration([.. prefixDegrees, numerator], options.Warp, options.Objective);
         }
     }
 
-    public static CandidateResult Run(Configuration[] grid, SeriesSample[] fitting, SeriesSample[] selection,
-        long equations, RunLog log, CancellationToken cancellationToken) {
+    private static IEnumerable<int> NumeratorDegrees(RunOptions options, int[] prefixDegrees) {
+        int min = prefixDegrees.Length == 0 ? options.MinNumeratorDegree : 0;
+        int max = prefixDegrees.Length switch {
+            0 => options.MaxNumeratorDegree,
+            1 => prefixDegrees[0],
+            _ => Math.Min(prefixDegrees[0], prefixDegrees[^2]) - 1,
+        };
+        return Enumerable.Range(min, max - min + 1);
+    }
+
+    public static CandidateResult Run(RunOptions options, SeriesSample[] fitting, SeriesSample[] selection,
+        long equations, RunLog log, Action<CandidateResult> saveStage, CancellationToken cancellationToken) {
         CandidateResult? best = null;
-        int accepted = 0;
-        for (int i = 0; i < grid.Length; i++) {
+        int[] prefixDegrees = [];
+        long attempted = 0, accepted = 0;
+        int maximumOrder = MaximumOrder(options);
+        for (int order = 0; order <= maximumOrder; order++) {
             cancellationToken.ThrowIfCancellationRequested();
-            Configuration configuration = grid[i];
+            Configuration[] candidates = [.. Candidates(options, prefixDegrees)];
+            if (candidates.Length == 0) {
+                log.Write($"No numerator degree satisfies the bounds at inverse_n_order={order}. Ending the expansion.");
+                break;
+            }
+
+            // The last candidate has the largest new spatial degree in this stage.
+            Regression regression = new(fitting, candidates[^1], cancellationToken);
+            int index = 0;
+            log.Write($"Stage inverse_n_order={order}: fixed prefix degrees=({string.Join(",", prefixDegrees)}), {candidates.Length} candidates.");
+            CandidateResult? stageBest = null;
+            foreach (Configuration configuration in candidates) {
+                cancellationToken.ThrowIfCancellationRequested();
+                string id = $"[{++index}/{candidates.Length}]";
+                attempted++;
+                CandidateResult? result = Evaluate(regression, configuration, id);
+                if (result is null) {
+                    continue;
+                }
+                accepted++;
+                bool isStageBest = IsBetter(result, stageBest);
+                if (isStageBest) {
+                    stageBest = result;
+                }
+                log.Write(FormattableString.Invariant(
+                    $"{id} {Describe(configuration)}, RMS={result.SelectionRms:e19}{(isStageBest ? " *" : "")}"));
+            }
+            if (stageBest is null) {
+                log.Write($"No verified candidate at inverse_n_order={order}. Ending the expansion.");
+                break;
+            }
+
+            prefixDegrees = stageBest.Model.Configuration.Degrees;
+            log.Write(FormattableString.Invariant(
+                $"Stage best: {Describe(stageBest.Model.Configuration)}, RMS={stageBest.SelectionRms:e19}."));
+            saveStage(stageBest);
+            if (order >= options.MinOrder && IsBetter(stageBest, best)) {
+                best = stageBest;
+            }
+        }
+
+        log.Write($"Grid search complete: {accepted}/{attempted} attempted candidates passed verification.");
+        return best ?? throw new InvalidOperationException("No grid candidate passed precision verification at a requested order.");
+
+        CandidateResult? Evaluate(Regression regression, Configuration configuration, string id) {
             int parameters = configuration.CoefficientCount;
-            string id = $"[{i + 1}/{grid.Length}]";
             string description = Describe(configuration);
             if (parameters > equations) {
                 log.Write($"{id} {description}, skipped: {equations} equations for {parameters} parameters.");
-                continue;
+                return null;
             }
 
             log.Write($"{id} Fitting {description}.");
-            var (model, bound, rejection) = FitAndCertify(fitting, configuration, cancellationToken);
-            if (model is null || bound is null) {
+            var (model, rejection) = regression.TryFit(configuration);
+            if (model is null) {
                 log.Write($"{id} {description}, rejected: {rejection}");
-                continue;
+                return null;
             }
-            Real rms = Evaluation.Measure(model, selection, cancellationToken).Rms;
-            if (!Real.IsFinite(rms)) {
+            Metrics metrics = Evaluation.Measure(model, selection, cancellationToken);
+            if (!Real.IsFinite(metrics.Rms)) {
                 log.Write($"{id} {description}, rejected: non-finite RMS.");
-                continue;
+                return null;
             }
 
-            accepted++;
-            bool isBest = best is null || rms < best.SelectionRms ||
-                (rms == best.SelectionRms && parameters < best.Model.Configuration.CoefficientCount);
-            if (isBest) {
-                best = new CandidateResult(model, bound, rms);
-            }
-            log.Write(FormattableString.Invariant($"{id} {description}, RMS={rms:e19}{(isBest ? " *" : "")}"));
+            return new CandidateResult(model, metrics);
         }
-
-        log.Write($"Grid search complete: {accepted}/{grid.Length} candidates passed verification.");
-        return best ?? throw new InvalidOperationException("No grid candidate passed precision verification.");
     }
 
-    public static (Approximation? Model, Real? Bound, string? Rejection) FitAndCertify(
-        SeriesSample[] points, Configuration configuration, CancellationToken cancellationToken) {
-        Approximation model;
-        try {
-            model = Regression.Fit(points, configuration, cancellationToken);
-        }
-        catch (ArgumentException ex) when (ex.ParamName is null) {
-            // The QR solver reports rank deficiency with an ArgumentException without a parameter name.
-            return (null, null, ex.Message);
-        }
-        catch (ArithmeticException ex) {
-            return (null, null, ex.Message);
-        }
-        cancellationToken.ThrowIfCancellationRequested();
-        Real? bound = model.DenominatorLowerBound();
-        return bound is null ? (null, null, "denominator lower bound was not certified.") : (model, bound, null);
-    }
+    private static bool IsBetter(CandidateResult candidate, CandidateResult? best) =>
+        best is null || candidate.SelectionRms < best.SelectionRms ||
+        (candidate.SelectionRms == best.SelectionRms && candidate.Model.Configuration.CoefficientCount < best.Model.Configuration.CoefficientCount);
 
     public static string Describe(Configuration configuration) =>
-        $"numerator_degree={configuration.NumeratorDegree}, numerator_degrees=({string.Join(",", configuration.Degrees)}), " +
-        $"denominator_degree={configuration.Denominator}, inverse_n_order={configuration.Order}, parameters={configuration.CoefficientCount}";
+        $"numerator_degree={configuration.Degrees[^1]}, numerator_degrees=({string.Join(",", configuration.Degrees)}), " +
+        $"inverse_n_order={configuration.Order}, parameters={configuration.CoefficientCount}";
 }

@@ -2,45 +2,58 @@ using GenerateApproxCoefR2;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 using Interpolation = MultiPrecisionChebyshevInterpolation.LinearCombinationRationalChebyshevInterpolation<MultiPrecision.Pow2.N16>;
 using Observation = MultiPrecisionChebyshevInterpolation.LinearCombinationChebyshevObservation<MultiPrecision.Pow2.N16>;
+using SumTable = MultiPrecisionChebyshevInterpolation.LinearCombinationChebyshevSumTable<MultiPrecision.Pow2.N16>;
 
 namespace GenerateApproxCoefR3;
 
-internal static class Regression {
+internal sealed class Regression(SeriesSample[] points, Configuration degreeBounds, CancellationToken cancellationToken,
+    bool includeBelowMinimumU = false, Action<long>? reportProgress = null) {
     private static readonly Real invSqrt2 = 1 / Real.Sqrt(2);
     private static readonly Real invSqrt6 = 1 / Real.Sqrt(6);
 
-    public static long CountEquations(IEnumerable<SeriesSample> points, FitObjective objective) {
+    private readonly Lazy<SumTable> sumTable = new(() => new SumTable(
+        Observations(points, degreeBounds, includeBelowMinimumU, cancellationToken), dimensions: 2,
+        [.. degreeBounds.Degrees, .. degreeBounds.Degrees], denominatorMaxDegree: 0, reportProgress: reportProgress));
+
+    public static long CountEquations(IEnumerable<SeriesSample> points, FitObjective objective, bool includeBelowMinimumU = false) {
         long equations = 0;
         foreach (SeriesSample point in points) {
-            if (VariableTransform.IsRegressionSample(point)) {
-                var (first, second) = ActiveEquations(point, objective);
-                equations += (first ? 1 : 0) + (second ? 1 : 0);
-            }
+            var (first, second) = ActiveEquations(point, objective, includeBelowMinimumU);
+            equations += (first ? 1 : 0) + (second ? 1 : 0);
         }
         return equations;
     }
 
-    public static Approximation Fit(SeriesSample[] points, Configuration configuration, CancellationToken cancellationToken) {
+    public (Approximation? Model, string? Rejection) TryFit(Configuration configuration) {
+        cancellationToken.ThrowIfCancellationRequested();
         int[] degrees = configuration.Degrees;
-        Interpolation fit = Interpolation.Fit(Observations(points, configuration, cancellationToken), dimensions: 2,
-            [.. degrees, .. degrees], configuration.Denominator);
-        return new Approximation(configuration, fit);
+        Interpolation fit;
+        try {
+            fit = Interpolation.Fit(sumTable.Value, [.. degrees, .. degrees], denominatorMaxDegree: 0);
+        }
+        catch (ArgumentException ex) when (ex.ParamName is null) {
+            // The QR solver reports rank deficiency with an ArgumentException without a parameter name.
+            return (null, ex.Message);
+        }
+        catch (ArithmeticException ex) {
+            return (null, ex.Message);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return (new Approximation(configuration, fit), null);
     }
 
-    private static IEnumerable<Observation> Observations(IEnumerable<SeriesSample> points, Configuration configuration, CancellationToken cancellationToken) {
+    private static IEnumerable<Observation> Observations(IEnumerable<SeriesSample> points, Configuration configuration,
+        bool includeBelowMinimumU, CancellationToken cancellationToken) {
+        int terms = configuration.Order + 1;
         foreach (SeriesSample point in points) {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!VariableTransform.IsRegressionSample(point)) {
-                continue;
-            }
-            var (first, second) = ActiveEquations(point, configuration.Objective);
+            var (first, second) = ActiveEquations(point, configuration.Objective, includeBelowMinimumU);
             if (!first && !second) {
                 continue;
             }
 
             Real[] coordinates = [2 * Approximation.MapU(point.U, configuration.Warp) - 1, 2 * point.V - 1];
             Real zero = Real.Zero;
-            int terms = configuration.Order + 1;
             if (configuration.Objective == FitObjective.Quotient) {
                 if (first) {
                     yield return new Observation(coordinates, Multipliers(point.InversePowers, terms, Real.One, zero),
@@ -78,7 +91,11 @@ internal static class Regression {
         return multipliers;
     }
 
-    private static (bool First, bool Second) ActiveEquations(SeriesSample point, FitObjective objective) =>
-        (point.DeltaUFactor != 0, point.DeltaVFactor != 0 ||
+    private static (bool First, bool Second) ActiveEquations(SeriesSample point, FitObjective objective, bool includeBelowMinimumU) {
+        if (!includeBelowMinimumU && !VariableTransform.IsRegressionSample(point)) {
+            return (false, false);
+        }
+        return (point.DeltaUFactor != 0, point.DeltaVFactor != 0 ||
             (objective == FitObjective.Displacement && point.V != 0 && point.DeltaUFactor != 0));
+    }
 }

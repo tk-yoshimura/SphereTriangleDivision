@@ -6,7 +6,8 @@ namespace GenerateApproxCoefR3;
 internal sealed record Metrics(Real Rms, Real RelativeRmsPercent, Real? QuotientDeltaURms, Real? QuotientDeltaVRms);
 
 internal static class Evaluation {
-    public static Metrics Measure(Approximation model, SeriesSample[] points, CancellationToken cancellationToken) {
+    public static Metrics Measure(Approximation model, SeriesSample[] points, CancellationToken cancellationToken,
+        bool includeBelowMinimumU = false) {
         Approximation.Evaluator evaluator = model.CreateEvaluator();
         Real loss = Real.Zero, signal = Real.Zero, weight = Real.Zero;
         Real lossU = Real.Zero, lossV = Real.Zero, weightU = Real.Zero, weightV = Real.Zero;
@@ -17,7 +18,7 @@ internal static class Evaluation {
             loss += point.Weight * point.ProjectedSquareNorm(prediction - point.Target);
             signal += point.Weight * point.ProjectedSquareNorm(point.Target);
             weight += point.Weight;
-            if (!VariableTransform.IsRegressionSample(point)) {
+            if (!includeBelowMinimumU && !VariableTransform.IsRegressionSample(point)) {
                 continue;
             }
             if (point.NormalizedDeltaU is { } deltaU) {

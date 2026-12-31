@@ -14,24 +14,6 @@ internal sealed class Approximation(Configuration configuration, Interpolation i
         _ => u,
     };
 
-    public Real? DenominatorLowerBound() {
-        if (Configuration.Denominator == 0) {
-            return Real.One;
-        }
-        int[][] degrees = Interpolation.Degrees;
-        var q = Interpolation.DenominatorParameters;
-        var evaluator = Interpolation.CreateEvaluator();
-        Real[] coordinates = new Real[2];
-        return PrecisionVerification.DenominatorLowerBound(
-            Enumerable.Range(1, q.Dim - 1).Select(index => (degrees[index][0], degrees[index][1], q[index])),
-            (u, v) => {
-                coordinates[0] = 2 * u - 1;
-                coordinates[1] = 2 * v - 1;
-                evaluator.SetPoint(coordinates);
-                return evaluator.EvaluateDenominator();
-            });
-    }
-
     public Evaluator CreateEvaluator() => new(this);
 
     internal sealed class Evaluator(Approximation model) {
@@ -43,13 +25,12 @@ internal sealed class Approximation(Configuration configuration, Interpolation i
             coordinates[0] = 2 * MapU(point.U, model.Configuration.Warp) - 1;
             coordinates[1] = 2 * point.V - 1;
             evaluator.SetPoint(coordinates);
-            Real q = evaluator.EvaluateDenominator();
             Real deltaU = evaluator.EvaluateNumerator(0), deltaV = evaluator.EvaluateNumerator(numeratorCount);
             for (int k = 1; k < numeratorCount; k++) {
                 deltaU += point.InversePowers[k] * evaluator.EvaluateNumerator(k);
                 deltaV += point.InversePowers[k] * evaluator.EvaluateNumerator(k + numeratorCount);
             }
-            return new SquareDisplacement(deltaU / q, deltaV / q);
+            return new SquareDisplacement(deltaU, deltaV);
         }
     }
 }

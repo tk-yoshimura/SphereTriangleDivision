@@ -26,6 +26,8 @@ internal readonly record struct SeriesSample(int N, int I, int J, Real U, Real V
     }
 }
 
+internal readonly record struct PositionedSample(SeriesSample Sample, Point ProjectedInitial, Point Reference);
+
 internal readonly record struct RegressionPoint(Real U, Real V, Real[] InversePowers, Real Target, Real Weight);
 
 internal sealed record RegressionPoints(RegressionPoint[] DeltaU, RegressionPoint[] DeltaV);
@@ -34,7 +36,10 @@ internal static class VariableTransform {
     private const int MinimumRegressionUDenominator = 40;
     public static readonly Real MinimumRegressionU = Real.One / MinimumRegressionUDenominator;
 
-    public static IEnumerable<SeriesSample> Transform(RawMesh raw, int maxOrder) {
+    public static IEnumerable<SeriesSample> Transform(RawMesh raw, int maxOrder) =>
+        TransformWithPositions(raw, maxOrder).Select(point => point.Sample);
+
+    public static IEnumerable<PositionedSample> TransformWithPositions(RawMesh raw, int maxOrder) {
         int n = ParseIndex(raw.N);
         if (n != raw.ExpectedN) {
             throw new InvalidDataException($"Subdivision in {raw.Path} is {n}, expected {raw.ExpectedN}.");
@@ -48,11 +53,7 @@ internal static class VariableTransform {
             throw new InvalidDataException($"N={n}: infeasible reference mesh.");
         }
 
-        Real[] inversePowers = new Real[maxOrder + 1];
-        inversePowers[0] = Real.One;
-        for (int order = 1; order < inversePowers.Length; order++) {
-            inversePowers[order] = inversePowers[order - 1] / n;
-        }
+        Real[] inversePowers = CreateInversePowers(n, maxOrder);
 
         for (int index = 0; index < initial.Length; index++) {
             var (i, j) = lattice.Representatives[index].Key;
@@ -60,7 +61,8 @@ internal static class VariableTransform {
             int multiplicity = i == k ? 1 : i == j || j == k ? 3 : 6;
             Real weight = (Real)multiplicity / lattice.Keys.Length;
 
-            Point delta = Project(reference[index]) - Project(initial[index]);
+            Point projectedInitial = Project(initial[index]);
+            Point delta = Project(reference[index]) - projectedInitial;
             Real u = (Real)UIndex(i, j) / n;
             Real v = j == 0 ? Real.Zero : (Real)i / j;
             Real deltaUFactor = u * (1 - u);
@@ -68,9 +70,19 @@ internal static class VariableTransform {
             Real deltaU = delta.Y - delta.Z;
             Real deltaV = 3 * delta.X - v * deltaU;
 
-            yield return new SeriesSample(n, i, j, u, v, inversePowers, deltaUFactor, deltaVFactor, new SquareDisplacement(deltaU, deltaV), weight,
+            SeriesSample sample = new(n, i, j, u, v, inversePowers, deltaUFactor, deltaVFactor, new SquareDisplacement(deltaU, deltaV), weight,
                 (i + 2L * j + n) % 5 == 0);
+            yield return new PositionedSample(sample, projectedInitial, reference[index]);
         }
+    }
+
+    public static Real[] CreateInversePowers(int n, int maxOrder) {
+        Real[] inversePowers = new Real[maxOrder + 1];
+        inversePowers[0] = Real.One;
+        for (int order = 1; order < inversePowers.Length; order++) {
+            inversePowers[order] = inversePowers[order - 1] / n;
+        }
+        return inversePowers;
     }
 
     public static RegressionPoints ForRegression(SeriesSample[] samples) {

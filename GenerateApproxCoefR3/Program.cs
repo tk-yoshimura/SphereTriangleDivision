@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using GenerateApproxCoefR2;
 using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
 
@@ -8,7 +6,6 @@ namespace GenerateApproxCoefR3;
 
 internal static class Program {
     private sealed record Dataset(string Name, SeriesSample[] Points);
-    private sealed record DatasetResult(string Name, int Representatives, Metrics Metrics);
 
     private static int Main(string[] args) {
         if (args is ["--help"] or ["-h"]) {
@@ -60,13 +57,17 @@ internal static class Program {
             return;
         }
 
-        Configuration[] grid = [.. GridSearch.Candidates(options)];
+        int maximumOrder = GridSearch.MaximumOrder(options);
+        int candidateUpperBound = GridSearch.CandidateUpperBound(options);
         int[] subdivisions = [.. all.Select(point => point.N).Distinct().Order()];
-        int minimumFitSubdivisions = options.MaxOrder + 1;
-        int minimumDevelopmentSubdivisions = minimumFitSubdivisions + (grid.Length > 1 ? 1 : 0);
+        int minimumFitSubdivisions = maximumOrder + 1;
+        int minimumDevelopmentSubdivisions = minimumFitSubdivisions + (candidateUpperBound > 1 ? 1 : 0);
         int developmentCount = subdivisions.Length - options.HoldoutCount;
         if (developmentCount < minimumDevelopmentSubdivisions) {
             throw new ArgumentException($"Provide at least {minimumDevelopmentSubdivisions} subdivisions after reserving the holdout for this grid.");
+        }
+        if (!options.PrepareOnly && maximumOrder > 0) {
+            SampleData.SetInversePowers(all, maximumOrder);
         }
         int developmentMax = subdivisions[developmentCount - 1];
         Dataset development = new($"N={subdivisions[0]}..{developmentMax} development",
@@ -88,7 +89,7 @@ internal static class Program {
             }
         }
         HashSet<int> selectionN = [];
-        if (grid.Length > 1) {
+        if (candidateUpperBound > 1) {
             selectionN = [.. subdivisions.Take(developmentCount).Where(n => n % 5 == 0)];
             if (selectionN.Count == 0 || developmentCount - selectionN.Count < minimumFitSubdivisions) {
                 selectionN = [developmentMax];
@@ -108,12 +109,12 @@ internal static class Program {
         foreach (Dataset dataset in validation) {
             log.Write($"Prepared {dataset.Name}: {dataset.Points.Length} validation representatives.");
         }
-        int numeratorChoices = options.MaxNumeratorDegree - options.MinNumeratorDegree + 1;
-        int denominatorChoices = options.MaxDenominatorDegree + 1;
-        int orderChoices = options.MaxOrder - options.MinOrder + 1;
-        log.Write($"Grid search: {numeratorChoices} x {denominatorChoices} x {orderChoices} = {grid.Length} candidates.");
-        if (!grid.Any(configuration => configuration.CoefficientCount <= equations)) {
-            throw new ArgumentException("No grid candidate has enough active equations to fit its parameters.");
+        if (maximumOrder < options.MaxOrder) {
+            log.Write($"Numerator degree bounds limit the search to inverse_n_order={maximumOrder}.");
+        }
+        log.Write($"Grid search: up to {candidateUpperBound} candidates across {minimumFitSubdivisions} stages.");
+        if (!GridSearch.Candidates(options, []).Any(configuration => configuration.CoefficientCount <= equations)) {
+            throw new ArgumentException("No stationary candidate has enough active equations to fit its parameters.");
         }
         cancellationToken.ThrowIfCancellationRequested();
         if (options.PrepareOnly) {
@@ -121,26 +122,27 @@ internal static class Program {
             return;
         }
 
-        CandidateResult best = GridSearch.Run(grid, fitting, selection, equations, log, cancellationToken);
+        ModelRecord record = new(log.DirectoryPath, [.. selectionN.Order()]);
+        CandidateResult best = GridSearch.Run(options, fitting, selection, equations, log, stageBest => {
+            string path = record.SaveStage(stageBest, fitting, equations, selection.Length);
+            log.Write($"Saved stage model to {path}.");
+        }, cancellationToken);
         Approximation model = best.Model;
-        Real bound = best.DenominatorLowerBound;
         bool refitted = false;
         if (selectionN.Count > 0) {
             log.Write($"Refitting the best candidate on {development.Points.Length} development representatives.");
-            var (refit, refitBound, rejection) = GridSearch.FitAndCertify(development.Points, model.Configuration, cancellationToken);
-            if (refit is not null && refitBound is not null) {
+            Regression regression = new(development.Points, model.Configuration, cancellationToken);
+            var (refit, rejection) = regression.TryFit(model.Configuration);
+            if (refit is not null) {
                 model = refit;
-                bound = refitBound;
                 fitting = development.Points;
                 equations = Regression.CountEquations(fitting, options.Objective);
                 refitted = true;
             }
             else {
-                log.Write($"Refit rejected: {rejection} Using the certified search fit.");
+                log.Write($"Refit rejected: {rejection} Using the search fit.");
             }
         }
-        log.Write(FormattableString.Invariant($"Denominator lower bound {bound:e12}."));
-
         List<DatasetResult> results = [];
         foreach (Dataset dataset in validation.Prepend(development)) {
             log.Write($"Measuring projected error for {dataset.Name} ({dataset.Points.Length} representatives).");
@@ -149,7 +151,7 @@ internal static class Program {
             log.Write(FormattableString.Invariant($"{dataset.Name}: projected RMS {metrics.Rms:e12}, relative {metrics.RelativeRmsPercent:e6}%."));
         }
         cancellationToken.ThrowIfCancellationRequested();
-        string modelPath = SaveModel(log.DirectoryPath, model, fitting, equations, bound, best, selectionN, refitted, results);
+        string modelPath = record.Save("model.json", model, fitting, equations, best.SelectionRms, refitted, results);
         log.Write($"Finished with {GridSearch.Describe(model.Configuration)}. Model saved to {modelPath}.");
 
         void AddValidation(int n, SeriesSample[] points) {
@@ -161,6 +163,9 @@ internal static class Program {
             if (!separateN.Add(n)) {
                 throw new ArgumentException($"Validation data for N={n} were supplied twice.");
             }
+            if (!options.PrepareOnly && maximumOrder > 0) {
+                SampleData.SetInversePowers(points, maximumOrder);
+            }
             validation.Add(new Dataset($"N={n} validation", points));
         }
     }
@@ -170,55 +175,6 @@ internal static class Program {
         log.Write($"Read {samples.Length} transformed representatives from {Path.GetFullPath(path)}.");
         return samples;
     }
-
-    private static string SaveModel(string directory, Approximation model, SeriesSample[] fitting, long equations,
-        Real bound, CandidateResult best, HashSet<int> selectionN, bool refitted, List<DatasetResult> results) {
-        var interpolation = model.Interpolation;
-        var p = interpolation.NumeratorParameters;
-        var q = interpolation.DenominatorParameters;
-        int[] degrees = model.Configuration.Degrees;
-        string[] FormatVector(MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N16> vector) =>
-            [.. Enumerable.Range(0, vector.Dim).Select(index => Format(vector[index])!)];
-        var export = new {
-            MantissaBits = Real.Bits,
-            TrainingSubdivisions = fitting.Select(point => point.N).Distinct().Order(),
-            FittingEquations = equations,
-            model.Configuration,
-            Basis = "T_a(2*warp(u)-1) T_b(2*v-1)",
-            BasisDegrees = interpolation.Degrees,
-            DenominatorLowerBound = Format(bound),
-            SelectionSubdivisions = selectionN.Order(),
-            SearchRms = Format(best.SelectionRms),
-            Refitted = refitted,
-            SharedDenominator = FormatVector(q),
-            Terms = Enumerable.Range(0, degrees.Length).Select(k => new {
-                InverseNOrder = k, NumeratorDegree = degrees[k],
-                DeltaU = FormatVector(p[k]), DeltaV = FormatVector(p[k + degrees.Length]),
-            }),
-            Datasets = results.Select(result => new {
-                result.Name,
-                result.Representatives,
-                ProjectedRms = Format(result.Metrics.Rms),
-                RelativeRmsPercent = Format(result.Metrics.RelativeRmsPercent),
-                QuotientDeltaURms = Format(result.Metrics.QuotientDeltaURms),
-                QuotientDeltaVRms = Format(result.Metrics.QuotientDeltaVRms),
-            }),
-        };
-        string path = Path.Combine(directory, "model.json"), temporary = path + ".tmp";
-        try {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(export, new JsonSerializerOptions {
-                WriteIndented = true,
-                Converters = { new JsonStringEnumConverter() },
-            }) + "\n");
-            File.Move(temporary, path);
-        }
-        finally {
-            File.Delete(temporary);
-        }
-        return path;
-    }
-
-    private static string? Format(Real? value) => value?.ToString("e149", CultureInfo.InvariantCulture);
 
     private static bool IsRunError(Exception ex) => ex is ArgumentException or ArithmeticException or FormatException
         or IOException or InvalidDataException or InvalidOperationException or JsonException or KeyNotFoundException;

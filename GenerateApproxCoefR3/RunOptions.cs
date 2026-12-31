@@ -6,20 +6,16 @@ namespace GenerateApproxCoefR3;
 internal enum SpaceWarp { Linear, SquareRoot, Stretch }
 internal enum FitObjective { Displacement, Quotient }
 
-internal sealed record Configuration(int NumeratorDegree, int Denominator, int Order, SpaceWarp Warp, FitObjective Objective) {
-    public int[] Degrees => Order switch {
-        0 => [NumeratorDegree],
-        1 => [NumeratorDegree, FirstCorrectionDegree],
-        _ => [NumeratorDegree, FirstCorrectionDegree, Math.Clamp(NumeratorDegree - 3, 0, 2)],
-    };
-    public int CoefficientCount => 2 * Degrees.Sum(SpatialBasis.Count) + SpatialBasis.Count(Denominator) - 1;
-    private int FirstCorrectionDegree => Math.Clamp(NumeratorDegree - 1, 0, 4);
+internal sealed record Configuration(int[] Degrees, SpaceWarp Warp, FitObjective Objective) {
+    public int NumeratorDegree => Degrees[0];
+    public int Order => Degrees.Length - 1;
+    public int CoefficientCount => 2 * Degrees.Sum(SpatialBasis.Count);
 }
 
 internal sealed record RunOptions(
     string Input = "results_high_precision", string Output = "results_series_search/high_precision",
-    int MinN = 4, int MaxN = 64, int HoldoutCount = 9, int MaxNumeratorDegree = 7, int MaxDenominatorDegree = 2,
-    int MaxOrder = 2, SpaceWarp Warp = SpaceWarp.Linear, FitObjective Objective = FitObjective.Displacement,
+    int MinN = 4, int MaxN = 128, int HoldoutCount = 8, int MaxNumeratorDegree = 8,
+    int MaxOrder = 6, SpaceWarp Warp = SpaceWarp.Linear, FitObjective Objective = FitObjective.Displacement,
     bool PrepareOnly = false, bool DumpOnly = false) {
     public int[] ValidationN { get; init; } = [];
     public string? Csv { get; init; }
@@ -30,14 +26,15 @@ internal sealed record RunOptions(
 
     public const string Usage = """
         GenerateApproxCoefR3 [--input DIRECTORY] [--output DIRECTORY] [--min-n N] [--max-n N]
-                             [--max-order ORDER] [--max-numerator-degree DEGREE] [--max-denominator-degree DEGREE]
+                             [--max-order ORDER] [--max-numerator-degree DEGREE]
                              [--holdout-count COUNT] [--validation-n N1,N2,...]
                              [--warp Linear|SquareRoot|Stretch] [--objective Displacement|Quotient]
                              [--dump-only | --prepare-only]
 
-        Defaults: results_high_precision, N=4..64, last 9 subdivisions held out, maximum degrees 7 and 2, maximum inverse-N order 2.
+        Defaults: results_high_precision, N=4..128, last 8 subdivisions held out, maximum spatial degree 8, maximum inverse-N order 6.
+        Each stage needs at least one fitting subdivision per inverse-N term.
         --dump-only writes the transformed sample CSV and exits before search.
-        --prepare-only reports the candidate grid and equation counts and exits before fitting.
+        --prepare-only reports the candidate upper bound and equation counts and exits before fitting.
         --csv PATH can read an already transformed table; --validation-csv PATH may be repeated.
         """;
 
@@ -76,9 +73,8 @@ internal sealed record RunOptions(
                 "--csv" => options with { Csv = value },
                 "--min-n" => options with { MinN = ReadInteger(value, name, 1, int.MaxValue - 1) },
                 "--max-n" => options with { MaxN = ReadInteger(value, name, 1, int.MaxValue - 1) },
-                "--max-order" => options with { MaxOrder = ReadInteger(value, name, 0, 2) },
+                "--max-order" => options with { MaxOrder = ReadInteger(value, name, 0, int.MaxValue - 1) },
                 "--max-numerator-degree" => options with { MaxNumeratorDegree = ReadInteger(value, name, 0, 20) },
-                "--max-denominator-degree" => options with { MaxDenominatorDegree = ReadInteger(value, name, 0, 12) },
                 "--holdout-count" => options with { HoldoutCount = ReadInteger(value, name, 0, int.MaxValue) },
                 "--validation-n" => options with { ValidationN = ReadList(value, name, 1, int.MaxValue - 1) },
                 "--warp" => options with { Warp = ReadEnum<SpaceWarp>(value, name) },

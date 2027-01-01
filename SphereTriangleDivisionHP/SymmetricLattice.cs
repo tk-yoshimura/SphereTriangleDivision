@@ -1,5 +1,4 @@
 using DoubleDouble;
-using DoubleDoubleGeometry.Geometry3D;
 
 namespace SphereTriangleDivisionHP;
 
@@ -14,7 +13,7 @@ internal sealed class SymmetricLattice {
             }
         }
     }
-    internal readonly record struct FaceOrbit(Face Face, int Weight, ddouble RootWeight);
+    internal readonly record struct FaceOrbit(Face Face, int Weight, qdouble RootWeight);
     internal readonly record struct Representative(LatticeKey Key, int[][] Groups, int Column) {
         public int Dimension => Groups.Length - 1;
     }
@@ -94,7 +93,7 @@ internal sealed class SymmetricLattice {
             weights[i]++;
         }
 
-        FaceOrbits = [.. faces.Select((f, i) => new FaceOrbit(f, weights[i], ddouble.Sqrt(weights[i]))).Where(orbit => orbit.Weight > 0)];
+        FaceOrbits = [.. faces.Select((f, i) => new FaceOrbit(f, weights[i], qdouble.Sqrt(weights[i]))).Where(orbit => orbit.Weight > 0)];
 
         foreach (FaceOrbit orbit in FaceOrbits) {
             Face f = orbit.Face;
@@ -135,9 +134,9 @@ internal sealed class SymmetricLattice {
             }
 
             if (r.Dimension == 0) {
-                ddouble[] fixedCoordinates = new ddouble[3];
+                qdouble[] fixedCoordinates = [qdouble.Zero, qdouble.Zero, qdouble.Zero];
                 int[] axes = r.Groups[0];
-                ddouble coordinate = 1d / ddouble.Sqrt(axes.Length);
+                qdouble coordinate = 1d / qdouble.Sqrt(axes.Length);
 
                 foreach (int axis in axes) {
                     fixedCoordinates[axis] = coordinate;
@@ -147,10 +146,10 @@ internal sealed class SymmetricLattice {
             }
 
             Vector3D raw = input is null ? InitialPoint(i, j, k) : input[i, j];
-            ddouble[] projected = new ddouble[3];
+            qdouble[] projected = [qdouble.Zero, qdouble.Zero, qdouble.Zero];
 
             foreach (int[] axes in r.Groups) {
-                ddouble mean = axes.Select(a => Component(raw, a)).Average();
+                qdouble mean = axes.Select(a => Component(raw, a)).Average();
                 foreach (int axis in axes) {
                     projected[axis] = mean;
                 }
@@ -171,14 +170,14 @@ internal sealed class SymmetricLattice {
             k == 0 ? 0d : zij + sjk + cki);
     }
 
-    private (ddouble Cosine, ddouble Sine, ddouble Polar) PolarPairTerms(int a, int b) {
+    private (qdouble Cosine, qdouble Sine, qdouble Polar) PolarPairTerms(int a, int b) {
         int sum = a + b;
-        ddouble tau = (ddouble)sum / N;
-        ddouble tauSquared = tau * tau;
-        ddouble phiOverPi = sum == 0 ? 0d : (ddouble)b / (2d * sum);
-        ddouble rho = tau * ddouble.Sqrt(2d - tauSquared);
+        qdouble tau = (qdouble)sum / N;
+        qdouble tauSquared = tau * tau;
+        qdouble phiOverPi = sum == 0 ? 0d : (qdouble)b / (2d * sum);
+        qdouble rho = tau * qdouble.Sqrt(2d - tauSquared);
 
-        return (rho * ddouble.CosPi(phiOverPi), rho * ddouble.SinPi(phiOverPi), 1d - tauSquared);
+        return (rho * qdouble.CosPi(phiOverPi), rho * qdouble.SinPi(phiOverPi), 1d - tauSquared);
     }
 
     public Vector3D[] Expand(Vector3D[] representatives) =>
@@ -192,8 +191,8 @@ internal sealed class SymmetricLattice {
         return grid;
     }
 
-    public bool IsFeasible(Vector3D[] points, ddouble detFloor, out ddouble minDet) {
-        minDet = ddouble.PositiveInfinity;
+    public bool IsFeasible(Vector3D[] points, qdouble detFloor, out qdouble minDet) {
+        minDet = qdouble.PositiveInfinity;
 
         for (int v = 0; v < Keys.Length; v++) {
             (int i, int j) = Keys[v];
@@ -205,13 +204,13 @@ internal sealed class SymmetricLattice {
         }
 
         foreach (Face f in faces) {
-            ddouble det = Vector3D.Dot(points[f.A], Vector3D.Cross(points[f.B], points[f.C]));
+            qdouble det = Vector3D.Dot(points[f.A], Vector3D.Cross(points[f.B], points[f.C]));
 
             if (!(det > detFloor)) {
                 return false;
             }
 
-            minDet = ddouble.Min(minDet, det);
+            minDet = qdouble.Min(minDet, det);
         }
 
         foreach ((int x, int y, int[] sequence) in boundaries) {
@@ -227,24 +226,24 @@ internal sealed class SymmetricLattice {
         return true;
     }
 
-    public ddouble[] ShortestEdgeLengths(Vector3D[] points) {
-        ddouble[] lengths = new ddouble[Representatives.Length];
-        Array.Fill(lengths, ddouble.PositiveInfinity);
+    public qdouble[] ShortestEdgeLengths(Vector3D[] points) {
+        qdouble[] lengths = new qdouble[Representatives.Length];
+        Array.Fill(lengths, qdouble.PositiveInfinity);
 
         foreach ((int a, int b) in edges) {
-            ddouble length = (points[a] - points[b]).Norm;
+            qdouble length = (points[a] - points[b]).Norm;
             int sa = Vertices[a].Slot, sb = Vertices[b].Slot;
 
-            lengths[sa] = ddouble.Min(lengths[sa], length);
-            lengths[sb] = ddouble.Min(lengths[sb], length);
+            lengths[sa] = qdouble.Min(lengths[sa], length);
+            lengths[sb] = qdouble.Min(lengths[sb], length);
         }
 
         return lengths;
     }
 
-    public static ddouble Component(Vector3D p, int axis) => axis switch { 0 => p.X, 1 => p.Y, _ => p.Z };
+    public static qdouble Component(Vector3D p, int axis) => axis switch { 0 => p.X, 1 => p.Y, _ => p.Z };
 
-    private static Vector3D ToVector(ddouble[] xyz) => new(xyz[0], xyz[1], xyz[2]);
-    private static bool MatchesIndex(ddouble value, int index) =>
-        index == 0 ? value == 0 : value > 0 && ddouble.IsFinite(value);
+    private static Vector3D ToVector(qdouble[] xyz) => new(xyz[0], xyz[1], xyz[2]);
+    private static bool MatchesIndex(qdouble value, int index) =>
+        index == 0 ? value == 0 : value > 0 && qdouble.IsFinite(value);
 }

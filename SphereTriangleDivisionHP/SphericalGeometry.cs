@@ -1,13 +1,12 @@
 using DoubleDouble;
-using DoubleDoubleGeometry.Geometry3D;
 
 namespace SphereTriangleDivisionHP;
 
 internal static class SphericalGeometry {
-    public static readonly ddouble AreaEps = "1e-60";
+    public static readonly qdouble AreaEps = "1e-60";
 
-    public static ddouble[] ComputeTriangleAreas(Vector3D[,] positions, TriangleKey[] triangleKeys) {
-        ddouble[] areas = new ddouble[triangleKeys.Length];
+    public static qdouble[] ComputeTriangleAreas(Vector3D[,] positions, TriangleKey[] triangleKeys) {
+        qdouble[] areas = new qdouble[triangleKeys.Length];
 
         for (int i = 0; i < triangleKeys.Length; i++) {
             TriangleKey tri = triangleKeys[i];
@@ -21,22 +20,23 @@ internal static class SphericalGeometry {
         return areas;
     }
 
-    public static ddouble SphericalTriangleArea(Vector3D a, Vector3D b, Vector3D c) {
+    public static qdouble SphericalTriangleArea(Vector3D a, Vector3D b, Vector3D c) {
         a = Normalize(a);
         b = Normalize(b);
         c = Normalize(c);
 
-        ddouble det = ddouble.Abs(Vector3D.Dot(a, Vector3D.Cross(b, c)));
-        ddouble denom = 1d + Vector3D.Dot(a, b) + Vector3D.Dot(b, c) + Vector3D.Dot(c, a);
+        qdouble det = qdouble.Abs(Vector3D.Dot(a, Vector3D.Cross(b, c)));
+        qdouble denom = 1d + Vector3D.Dot(a, b) + Vector3D.Dot(b, c) + Vector3D.Dot(c, a);
 
-        return 2d * ddouble.Atan2(det, ddouble.Max(denom, AreaEps));
+        return 2d * qdouble.Atan2(det, qdouble.Max(denom, AreaEps));
     }
 
     public static Vector3D Normalize(Vector3D v) {
-        if (v.Norm <= 0d) {
+        qdouble norm = v.Norm;
+        if (norm <= 0d) {
             throw new InvalidOperationException("zero vector cannot be normalized");
         }
 
-        return v.Normal;
+        return v / norm;
     }
 }

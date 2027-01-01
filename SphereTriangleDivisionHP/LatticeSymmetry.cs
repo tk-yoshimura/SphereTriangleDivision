@@ -1,5 +1,4 @@
 using DoubleDouble;
-using DoubleDoubleGeometry.Geometry3D;
 
 namespace SphereTriangleDivisionHP;
 
@@ -45,7 +44,7 @@ internal static class LatticeSymmetry {
     }
 
     public static Vector3D Permute(Vector3D v, int[] p) {
-        ddouble[] values = [v.X, v.Y, v.Z];
+        qdouble[] values = [v.X, v.Y, v.Z];
         return new Vector3D(values[p[0]], values[p[1]], values[p[2]]);
     }
 }

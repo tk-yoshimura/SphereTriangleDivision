@@ -35,8 +35,8 @@ internal static class Program {
 
                 SymmetricLattice lattice = new(n);
                 OptimizationResult result = AreaOptimizer.Optimize(lattice, input?.Positions, config);
-                ddouble[] areas = SphericalGeometry.ComputeTriangleAreas(result.Positions, lattice.TriangleKeys);
-                ddouble sphericalCv = StatisticsUtil.StdDevPopulation(areas) / areas.Average();
+                qdouble[] areas = SphericalGeometry.ComputeTriangleAreas(result.Positions, lattice.TriangleKeys);
+                qdouble sphericalCv = StatisticsUtil.StdDevPopulation(areas) / areas.Average();
                 DivisionResultJson.Save(output, n, result.Positions);
 
                 Console.WriteLine($"{result.Message} after {result.Iterations} accepted steps (scaled gradient {(double)result.ScaledGradient:G6}).");

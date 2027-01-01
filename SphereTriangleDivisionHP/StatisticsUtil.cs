@@ -3,10 +3,10 @@ using DoubleDouble;
 namespace SphereTriangleDivisionHP;
 
 internal static class StatisticsUtil {
-    public static ddouble StdDevPopulation(IReadOnlyList<ddouble> values) {
-        ddouble mean = values.Average();
-        ddouble squareMean = values.Select(v => ddouble.Square(v - mean)).Average();
+    public static qdouble StdDevPopulation(IReadOnlyList<qdouble> values) {
+        qdouble mean = values.Average();
+        qdouble squareMean = values.Select(v => qdouble.Square(v - mean)).Average();
 
-        return ddouble.Sqrt(squareMean);
+        return qdouble.Sqrt(squareMean);
     }
 }

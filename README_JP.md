@@ -55,7 +55,7 @@ x, y, z = approximate_point(1, 2, 5, 8)
 
 ### 高精度 C# 版
 
-[SphereTriangleDivisionHP](SphereTriangleDivisionHP) は .NET 10 を対象とし、`DoubleDouble` で計算します。次のコマンドでメッシュの新規生成と保存座標からの再計算をそれぞれ実行できます。
+[SphereTriangleDivisionHP](SphereTriangleDivisionHP) は .NET 10 を対象とし、`qdouble` で計算し、座標の保存時に `ddouble` に丸めます。次のコマンドでメッシュの新規生成と保存座標からの再計算をそれぞれ実行できます。
 
 ```sh
 dotnet run -c Release --project SphereTriangleDivisionHP -- --n 16,32

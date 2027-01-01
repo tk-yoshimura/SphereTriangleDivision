@@ -4,13 +4,14 @@ using System.Globalization;
 namespace SphereTriangleDivisionHP;
 
 internal sealed record Config(string? InputDir, string OutputDir, string ReferenceDir, int[] TargetNs,
-    int Iterations, ddouble Damping, ddouble GradientTolerance, int VerboseEvery) {
+    int Iterations, qdouble Damping, qdouble GradientTolerance, int VerboseEvery) {
     public const string Usage = """
         SphereTriangleDivisionHP [--n N[,N...]] [--input-dir PATH] [--output-dir PATH]
           [--iterations COUNT] [--damping VALUE]
           [--grad-tol VALUE] [--verbose-every COUNT]
 
         Generate unit-sphere octant meshes with axis-permutation-constrained Gauss–Newton.
+        Calculate with qdouble and save coordinates at ddouble precision.
         With no subdivision list or input directory, use the subdivision counts listed in results/.
         Use --input-dir to start from saved coordinates. Use --verbose-every 0 to suppress iteration logs.
         """;
@@ -20,7 +21,7 @@ internal sealed record Config(string? InputDir, string OutputDir, string Referen
         string? inputDir = null;
         string outputDir = Path.Combine(root, "results_high_precision");
         int iterations = 200, verboseEvery = 0;
-        ddouble damping = AreaOptimizer.DefaultDamping, gradientTolerance = AreaOptimizer.DefaultGradientTolerance;
+        qdouble damping = AreaOptimizer.DefaultDamping, gradientTolerance = AreaOptimizer.DefaultGradientTolerance;
         SortedSet<int> targetNs = [];
 
         for (int i = 0; i < args.Length; i++) {
@@ -37,10 +38,10 @@ internal sealed record Config(string? InputDir, string OutputDir, string Referen
                     iterations = int.Parse(Next(), CultureInfo.InvariantCulture);
                     break;
                 case "--damping":
-                    damping = ddouble.Parse(Next(), CultureInfo.InvariantCulture);
+                    damping = qdouble.Parse(Next(), CultureInfo.InvariantCulture);
                     break;
                 case "--grad-tol":
-                    gradientTolerance = ddouble.Parse(Next(), CultureInfo.InvariantCulture);
+                    gradientTolerance = qdouble.Parse(Next(), CultureInfo.InvariantCulture);
                     break;
                 case "--verbose-every":
                     verboseEvery = int.Parse(Next(), CultureInfo.InvariantCulture);
@@ -56,7 +57,7 @@ internal sealed record Config(string? InputDir, string OutputDir, string Referen
         }
 
         if (targetNs.Any(n => n < 1) || iterations < 0 || verboseEvery < 0 ||
-            !(damping > 0) || !ddouble.IsFinite(damping) || !(gradientTolerance > 0) || !ddouble.IsFinite(gradientTolerance)) {
+            !(damping > 0) || !qdouble.IsFinite(damping) || !(gradientTolerance > 0) || !qdouble.IsFinite(gradientTolerance)) {
             throw new ArgumentException("Use positive subdivision counts, damping and gradient tolerance, and nonnegative iteration counts.");
         }
 

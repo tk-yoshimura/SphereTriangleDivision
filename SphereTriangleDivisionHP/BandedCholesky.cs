@@ -4,8 +4,8 @@ namespace SphereTriangleDivisionHP;
 
 internal static class BandedCholesky {
     // Lower triangle stored by row and distance from the diagonal.
-    public static bool TryFactor(ddouble[,] gram, ddouble damping, out ddouble[,] factor) {
-        factor = (ddouble[,])gram.Clone();
+    public static bool TryFactor(qdouble[,] gram, qdouble damping, out qdouble[,] factor) {
+        factor = (qdouble[,])gram.Clone();
 
         int n = factor.GetLength(0), bandwidth = factor.GetLength(1) - 1;
 
@@ -13,7 +13,7 @@ internal static class BandedCholesky {
             int start = Math.Max(0, i - bandwidth);
 
             for (int j = start; j <= i; j++) {
-                ddouble value = factor[i, i - j];
+                qdouble value = factor[i, i - j];
 
                 for (int k = start; k < j; k++) {
                     value -= factor[i, i - k] * factor[j, j - k];
@@ -22,11 +22,11 @@ internal static class BandedCholesky {
                 if (i == j) {
                     value += damping;
 
-                    if (!(value > 0) || !ddouble.IsFinite(value)) {
+                    if (!(value > 0) || !qdouble.IsFinite(value)) {
                         return false;
                     }
 
-                    factor[i, 0] = ddouble.Sqrt(value);
+                    factor[i, 0] = qdouble.Sqrt(value);
                 }
                 else {
                     factor[i, i - j] = value / factor[j, 0];
@@ -36,8 +36,8 @@ internal static class BandedCholesky {
         return true;
     }
 
-    public static ddouble[] Solve(ddouble[,] factor, ddouble[] rhs) {
-        ddouble[] solution = (ddouble[])rhs.Clone();
+    public static qdouble[] Solve(qdouble[,] factor, qdouble[] rhs) {
+        qdouble[] solution = (qdouble[])rhs.Clone();
         int bandwidth = factor.GetLength(1) - 1;
 
         for (int i = 0; i < solution.Length; i++) {

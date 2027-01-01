@@ -1,5 +1,3 @@
-using DoubleDoubleGeometry.Geometry3D;
-
 namespace SphereTriangleDivisionHP;
 
 internal static class GridArrayUtil {

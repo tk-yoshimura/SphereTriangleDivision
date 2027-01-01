@@ -56,7 +56,7 @@ $i+j+k=N$. An invalid input raises `AssertionError`.
 
 ### High-precision C#
 
-[SphereTriangleDivisionHP](SphereTriangleDivisionHP) targets .NET 10 and uses `DoubleDouble` arithmetic. These commands generate fresh meshes and refine a saved mesh, respectively.
+[SphereTriangleDivisionHP](SphereTriangleDivisionHP) targets .NET 10. It calculates with `qdouble` and saves coordinates at `ddouble` precision. These commands generate fresh meshes and refine a saved mesh, respectively.
 
 ```sh
 dotnet run -c Release --project SphereTriangleDivisionHP -- --n 16,32

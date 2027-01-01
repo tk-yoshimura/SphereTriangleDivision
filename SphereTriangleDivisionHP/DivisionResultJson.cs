@@ -1,5 +1,4 @@
 using DoubleDouble;
-using DoubleDoubleGeometry.Geometry3D;
 using System.Globalization;
 using System.Text.Json;
 
@@ -44,7 +43,7 @@ internal static class DivisionResultJson {
     private static DivisionResult LoadCompact(JsonElement root) {
         int n = ReadSubdivision(root, "n");
 
-        if (root.GetProperty("symmetry").GetString() != "s3" || ReadDDouble(root.GetProperty("radius")) != 1) {
+        if (root.GetProperty("symmetry").GetString() != "s3" || ReadQDouble(root.GetProperty("radius")) != 1) {
             throw new JsonException("Compact input must declare s3 symmetry on the unit sphere.");
         }
 
@@ -171,28 +170,28 @@ internal static class DivisionResultJson {
     }
 
     private static Vector3D ApplyIndexAveraging(Vector3D v, int i, int j, int k) {
-        ddouble x = v.X, y = v.Y, z = v.Z;
+        qdouble x = v.X, y = v.Y, z = v.Z;
 
         if (i == j && j == k) {
-            x = y = z = ddouble.Sqrt(3d) / 3d;
+            x = y = z = qdouble.Sqrt(3d) / 3d;
         }
         else if (i == j) {
-            x = y = k > 0 ? (x + y) / 2d : ddouble.Sqrt(2d) / 2d;
+            x = y = k > 0 ? (x + y) / 2d : qdouble.Sqrt(2d) / 2d;
         }
         else if (j == k) {
-            y = z = i > 0 ? (y + z) / 2d : ddouble.Sqrt(2d) / 2d;
+            y = z = i > 0 ? (y + z) / 2d : qdouble.Sqrt(2d) / 2d;
         }
         else if (i == k) {
-            x = z = j > 0 ? (x + z) / 2d : ddouble.Sqrt(2d) / 2d;
+            x = z = j > 0 ? (x + z) / 2d : qdouble.Sqrt(2d) / 2d;
         }
 
         return new Vector3D(x, y, z);
     }
 
-    private static ddouble ReadDDouble(JsonElement elem) =>
+    private static qdouble ReadQDouble(JsonElement elem) =>
         elem.ValueKind switch {
-            JsonValueKind.Number => ddouble.Parse(elem.GetRawText(), CultureInfo.InvariantCulture),
-            JsonValueKind.String => ddouble.Parse(elem.GetString()!, CultureInfo.InvariantCulture),
+            JsonValueKind.Number => qdouble.Parse(elem.GetRawText(), CultureInfo.InvariantCulture),
+            JsonValueKind.String => qdouble.Parse(elem.GetString()!, CultureInfo.InvariantCulture),
             _ => throw new JsonException($"unsupported number token: {elem.ValueKind}")
         };
 
@@ -200,10 +199,11 @@ internal static class DivisionResultJson {
         if (xyz.GetArrayLength() != 3) {
             throw new JsonException("A point must contain three coordinates.");
         }
-        return new Vector3D(ReadDDouble(xyz[0]), ReadDDouble(xyz[1]), ReadDDouble(xyz[2]));
+        return new Vector3D(ReadQDouble(xyz[0]), ReadQDouble(xyz[1]), ReadQDouble(xyz[2]));
     }
 
-    private static string FormatDDouble(ddouble value) {
+    private static string FormatDDouble(qdouble coordinate) {
+        ddouble value = (ddouble)coordinate;
         if (value == 0) {
             return "0.0";
         }

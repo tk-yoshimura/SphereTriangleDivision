@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Globalization;
 using SearchBestChebyshev;
-using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
+using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N32>;
 
 namespace GenerateChebyshevCoef;
 

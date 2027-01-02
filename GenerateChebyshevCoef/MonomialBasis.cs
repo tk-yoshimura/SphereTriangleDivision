@@ -1,8 +1,8 @@
 using SearchBestChebyshev;
 using MultiPrecision;
 using MultiPrecisionChebyshevInterpolation;
-using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
-using Vector = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N16>;
+using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N32>;
+using Vector = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N32>;
 
 namespace GenerateChebyshevCoef;
 
@@ -18,7 +18,7 @@ internal static class MonomialBasis {
         for (int i = 0; i < numerators.Length; i++) {
             cancellationToken.ThrowIfCancellationRequested();
             Vector numerator = numerators[i];
-            var (powers, coefficients) = ChebyshevBasisConversion<Pow2.N16>.ToMonomialBasis(
+            var (powers, coefficients) = ChebyshevBasisConversion<Pow2.N32>.ToMonomialBasis(
                 degrees[..numerator.Dim], numerator, lower, upper);
 
             // Keep the full degree prefix so both components share the same coefficient layout.

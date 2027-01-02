@@ -178,8 +178,10 @@ internal sealed class SymmetricLattice<TPrecision> where TPrecision : struct, IC
         MultiPrecision<TPrecision> tauSquared = tau * tau;
         MultiPrecision<TPrecision> phiOverPi = sum == 0 ? 0 : (MultiPrecision<TPrecision>)b / (2 * sum);
         MultiPrecision<TPrecision> rho = tau * MultiPrecision<TPrecision>.Sqrt(2 - tauSquared);
+               
+        (MultiPrecision<TPrecision> s, MultiPrecision<TPrecision> c) = MultiPrecision<TPrecision>.SinCosPi(phiOverPi);
 
-        return (rho * MultiPrecision<TPrecision>.CosPi(phiOverPi), rho * MultiPrecision<TPrecision>.SinPi(phiOverPi), 1 - tauSquared);
+        return (rho * c, rho * s, 1 - tauSquared);
     }
 
     public Vector<TPrecision>[] Expand(Vector<TPrecision>[] representatives) =>

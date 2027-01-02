@@ -1,5 +1,5 @@
 using System.Globalization;
-using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
+using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N32>;
 
 namespace SearchBestChebyshev;
 

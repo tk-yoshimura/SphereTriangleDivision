@@ -1,8 +1,8 @@
 using MultiPrecision;
 using SphereTriangleDivisionMP;
 using System.Globalization;
-using Point = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N16>;
-using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
+using Point = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N32>;
+using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N32>;
 
 namespace SearchBestChebyshev;
 
@@ -39,8 +39,8 @@ internal static class VariableTransform {
             throw new InvalidDataException($"Subdivision in {raw.Path} is {n}, expected {raw.ExpectedN}.");
         }
 
-        SymmetricLattice<Pow2.N16> lattice = new(n);
-        DivisionResult<Pow2.N16> mesh = ParseMesh(raw, lattice);
+        SymmetricLattice<Pow2.N32> lattice = new(n);
+        DivisionResult<Pow2.N32> mesh = ParseMesh(raw, lattice);
         Point[] initial = lattice.Initialize(null);
         Point[] reference = lattice.Initialize(mesh.Positions);
         if (!lattice.IsFeasible(lattice.Expand(reference), Real.Zero, out _)) {
@@ -84,7 +84,7 @@ internal static class VariableTransform {
 
     private static long UIndex(int i, int j) => i + 2L * j;
 
-    private static DivisionResult<Pow2.N16> ParseMesh(RawMesh raw, SymmetricLattice<Pow2.N16> lattice) {
+    private static DivisionResult<Pow2.N32> ParseMesh(RawMesh raw, SymmetricLattice<Pow2.N32> lattice) {
         int n = lattice.N;
         Dictionary<(int, int, int), Point> canonical = [];
 

@@ -1,5 +1,5 @@
-using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
-using Interpolation = MultiPrecisionChebyshevInterpolation.LinearCombinationRationalChebyshevInterpolation<MultiPrecision.Pow2.N16>;
+using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N32>;
+using Interpolation = MultiPrecisionChebyshevInterpolation.LinearCombinationRationalChebyshevInterpolation<MultiPrecision.Pow2.N32>;
 
 namespace SearchBestChebyshev;
 

@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
-using Vector = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N16>;
+using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N32>;
+using Vector = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N32>;
 
 namespace SearchBestChebyshev;
 
@@ -79,5 +79,5 @@ internal sealed class ModelRecord(string directory, int[] selectionSubdivisions)
     private static string[] FormatVector(Vector vector) =>
         [.. Enumerable.Range(0, vector.Dim).Select(index => Format(vector[index])!)];
 
-    private static string? Format(Real? value) => value?.ToString("e149", CultureInfo.InvariantCulture);
+    private static string? Format(Real? value) => value?.ToString("e250", CultureInfo.InvariantCulture);
 }

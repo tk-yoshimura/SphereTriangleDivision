@@ -1,7 +1,7 @@
 using System.Globalization;
 using SearchBestChebyshev;
-using Point = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N16>;
-using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
+using Point = MultiPrecisionAlgebra.Vector<MultiPrecision.Pow2.N32>;
+using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N32>;
 
 namespace GenerateChebyshevCoef;
 
@@ -50,7 +50,7 @@ internal sealed class ErrorStatistics {
         return FormattableString.Invariant($"{Samples},{RelativeSamples},{Format(AbsoluteRms)},{Format(maximumAbsolute)},{relativeRms},{relativeMax}");
     }
 
-    private static string Format(Real number) => number.ToString("e149", CultureInfo.InvariantCulture);
+    private static string Format(Real number) => number.ToString("e250", CultureInfo.InvariantCulture);
 }
 
 internal sealed class Accuracy {

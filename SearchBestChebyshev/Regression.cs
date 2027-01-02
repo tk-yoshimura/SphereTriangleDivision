@@ -1,7 +1,7 @@
-using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N16>;
-using Interpolation = MultiPrecisionChebyshevInterpolation.LinearCombinationRationalChebyshevInterpolation<MultiPrecision.Pow2.N16>;
-using Observation = MultiPrecisionChebyshevInterpolation.LinearCombinationChebyshevObservation<MultiPrecision.Pow2.N16>;
-using SumTable = MultiPrecisionChebyshevInterpolation.LinearCombinationChebyshevSumTable<MultiPrecision.Pow2.N16>;
+using Real = MultiPrecision.MultiPrecision<MultiPrecision.Pow2.N32>;
+using Interpolation = MultiPrecisionChebyshevInterpolation.LinearCombinationRationalChebyshevInterpolation<MultiPrecision.Pow2.N32>;
+using Observation = MultiPrecisionChebyshevInterpolation.LinearCombinationChebyshevObservation<MultiPrecision.Pow2.N32>;
+using SumTable = MultiPrecisionChebyshevInterpolation.LinearCombinationChebyshevSumTable<MultiPrecision.Pow2.N32>;
 
 namespace SearchBestChebyshev;
 
